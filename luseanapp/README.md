@@ -1,0 +1,48 @@
+# LuseanApp
+
+Monorepo / app Next.js (App Router) do **LUSEAN SISTEMAS**: portal multi-esquema com cadastros compartilhados (`public`) e módulos por schema PostgreSQL.
+
+| Schema | Produto |
+|--------|---------|
+| `casarotaria` | Casa Rotária |
+| `sfragaadv` | SFraga Advocacia (formulários de intake + prévia) |
+| `lusefin` | Lusean Finanças |
+
+`public` guarda o que é comum às três (ex.: `app_user`, `cdpes`, `cdemp`). Cada schema tem vínculos (`pessoa`, `empresa`) e, no caso SFraga, tabelas próprias (`reclamante`).
+
+## Rotas
+
+- `/` — entrada dos formulários SFraga (vertical advocacia)
+- `/portal` — **LUSEAN SISTEMAS** (login; redireciona só ao `schema_permitido`)
+- `/portal/casarotaria`, `/portal/sfragaadv`, `/portal/lusefin` — cadastro de pessoas/empresas (+ prévia em sfragaadv)
+- `/formulario/trabalhista`, `/formulario/gestante` — intake SFraga → `sfragaadv.reclamante`
+- `/obrigado` — confirmação após envio
+
+## Desenvolvimento
+
+```bash
+cp .env.example .env.local
+# prefer LUSEAN_URL; set sslmode=require (TLS) or disable only if the server rejects SSL
+npm install
+npm run dev
+```
+
+Preferir `LUSEAN_URL` (Postgres lusean). Sem URL externa válida, o envio usa PGlite em memória (demo local).
+
+### Portal — LUSEAN SISTEMAS
+
+UI em português. Login em `public.app_user` (bcrypt); a sessão carrega um único `schema_permitido` (`sfragaadv` | `lusefin` | `casarotaria`). Cadastros de pessoas/empresas nos três ambientes; prévia extra só em SFRAGA ADVOCACIA.
+
+Primeiro usuário: `scripts/create-app-user.mjs` (bcrypt via env). Ver Project store `docs/portal-primeiro-login.md`.
+
+### Hostinger (estático) — site **app-lusean**
+
+Pasta `hostinger/app-lusean/` (HTML/CSS) espelha a tela de login (sem auth real). Passo a passo: `hostinger/README.md` e Project store `docs/portal-esquemas.md`.
+
+O app Next completo (formulários + API + portal) continua em Node (Cursor Apps / VPS). Não use `output: 'export'` no Next raiz — as rotas `/api/*` quebrariam.
+
+### Nome do repositório
+
+Repositório GitHub: [`l13s04a59/luseanapp`](https://github.com/l13s04a59/luseanapp). Schemas Postgres **não** são renomeados. Ver Project store `docs/luseanapp-rename.md`.
+
+Documentação: Project store `docs/formularios-intake.md`, `docs/portal-esquemas.md`, `docs/multi-tenant-pessoas-acesso.md`, `docs/portal-primeiro-login.md`, `docs/public-shared-tables.md`.
