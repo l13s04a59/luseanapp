@@ -43,6 +43,6 @@ O app Next completo (formulários + API + portal) continua em Node (Cursor Apps 
 
 ### Nome do repositório
 
-O GitHub deve ser `l13s04a59/luseanapp` (rename manual se ainda aparecer `sfragaadv`). Schemas Postgres **não** são renomeados. Ver Project store `docs/luseanapp-rename.md`.
+Repositório GitHub: [`l13s04a59/luseanapp`](https://github.com/l13s04a59/luseanapp). Schemas Postgres **não** são renomeados. Ver Project store `docs/luseanapp-rename.md`.
 
 Documentação: Project store `docs/formularios-intake.md`, `docs/portal-esquemas.md`, `docs/multi-tenant-pessoas-acesso.md`, `docs/portal-primeiro-login.md`, `docs/public-shared-tables.md`.
