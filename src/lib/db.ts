@@ -1,7 +1,11 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
+
+/** When set, sql() uses this client (e.g. portal request with app.portal_schema). */
+const sqlClientStore = new AsyncLocalStorage<pg.PoolClient>();
 
 export type DatabaseUrlSource = "LUSEAN_URL" | "RECLAMANTE_DATABASE_URL" | "DATABASE_URL";
 
@@ -242,6 +246,11 @@ export async function sql<T = Record<string, unknown>>(
   text: string,
   params: unknown[] = [],
 ): Promise<T[]> {
+  const bound = sqlClientStore.getStore();
+  if (bound) {
+    return (await bound.query(text, params)).rows as T[];
+  }
+
   if (hasExternalDatabase()) {
     const db = await getExternalPool();
     try {
@@ -270,6 +279,48 @@ export async function sql<T = Record<string, unknown>>(
     throw error;
   });
   return (await (await local).query<T>(text, params)).rows;
+}
+
+/**
+ * Run fn with SET LOCAL app.portal_schema so RLS on *.pessoa / *.empresa applies.
+ * No-op transaction wrapper when only PGlite is available (still sets config when possible).
+ */
+export async function withPortalSchema<T>(
+  schema: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  if (!hasExternalDatabase()) {
+    // PGlite: set_config is transaction-local when is_local=true; use a bare call.
+    await sql(`select set_config('app.portal_schema', $1, false)`, [schema]);
+    try {
+      return await fn();
+    } finally {
+      await sql(`select set_config('app.portal_schema', '', false)`).catch(
+        () => undefined,
+      );
+    }
+  }
+
+  const db = await getExternalPool();
+  const client = await db.connect();
+  try {
+    await client.query("begin");
+    await client.query(`select set_config('app.portal_schema', $1, true)`, [
+      schema,
+    ]);
+    const result = await sqlClientStore.run(client, fn);
+    await client.query("commit");
+    return result;
+  } catch (error) {
+    try {
+      await client.query("rollback");
+    } catch {
+      /* ignore */
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 async function startLocal(): Promise<PGlite> {
