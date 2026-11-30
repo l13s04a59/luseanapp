@@ -412,6 +412,12 @@ a {
   margin-inline: auto;
 }
 
+.portal-hero-wide {
+  width: min(760px, 100%);
+  text-align: center;
+  margin-inline: auto;
+}
+
 .portal-eyebrow {
   margin: 0 0 0.5rem;
   font-size: 0.82rem;
@@ -668,6 +674,113 @@ a {
 
 .portal-login .error-text {
   margin: 0;
+}
+
+.portal-cadastro {
+  text-align: left;
+  width: min(40rem, 100%);
+  margin: 0 auto 1.75rem;
+  padding: 1.15rem 1.1rem 1.35rem;
+  border: 1px solid rgba(12, 28, 36, 0.1);
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.portal-cadastro-head {
+  margin-bottom: 0.85rem;
+}
+
+.portal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0 0 1rem;
+}
+
+.portal-tab {
+  appearance: none;
+  border: 1px solid rgba(12, 28, 36, 0.14);
+  border-radius: 0.55rem;
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--ink-soft);
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.92rem;
+  padding: 0.45rem 0.9rem;
+  cursor: pointer;
+}
+
+.portal-tab.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+
+.portal-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 0.85rem;
+  margin: 0 0 1rem;
+}
+
+.portal-span-2 {
+  grid-column: 1 / -1;
+}
+
+.portal-crud-form .btn {
+  width: auto;
+  min-width: 10rem;
+}
+
+.portal-crud-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+  max-height: 18rem;
+  overflow: auto;
+}
+
+.portal-crud-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.65rem;
+  align-items: center;
+  padding: 0.65rem 0.7rem;
+  border: 1px solid rgba(12, 28, 36, 0.08);
+  border-radius: 0.65rem;
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.portal-crud-meta {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+.portal-unlink-btn {
+  font-size: 0.82rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.45rem;
+}
+
+.portal-ok-text {
+  margin: 0 0 0.75rem;
+  color: var(--accent-deep);
+  font-size: 0.92rem;
+}
+
+@media (max-width: 640px) {
+  .portal-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .portal-span-2 {
+    grid-column: auto;
+  }
 }
 
 @media (max-width: 640px) {

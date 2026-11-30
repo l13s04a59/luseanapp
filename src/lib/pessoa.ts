@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import { PORTAL_SCHEMA_IDS, type PortalSchemaId } from "./portal-schemas";
+import { digitsOnly, trunc } from "./text";
 
 export type CdpesInput = {
   cpf?: string | null;
@@ -16,23 +17,41 @@ export type LinkedPessoa = {
   email: string | null;
 };
 
-function digitsOnly(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const d = String(value).replace(/\D/g, "");
-  return d === "" ? null : d;
-}
-
-function trunc(value: string | null | undefined, max: number): string | null {
-  if (!value) return null;
-  const s = String(value).trim();
-  if (!s) return null;
-  return s.length > max ? s.slice(0, max) : s;
-}
-
 function assertSchema(schema: string): asserts schema is PortalSchemaId {
   if (!(PORTAL_SCHEMA_IDS as readonly string[]).includes(schema)) {
     throw new Error(`schema inválido: ${schema}`);
   }
+}
+
+async function ensurePessoaLink(
+  schema: PortalSchemaId,
+  cdpesId: number,
+  createdBy: string | null,
+): Promise<boolean> {
+  const linkTable = `${schema}.pessoa`;
+  const existingLink = await sql<{ cdpes_id: number; is_deleted: string }>(
+    `select cdpes_id, is_deleted from ${linkTable} where cdpes_id = $1`,
+    [cdpesId],
+  );
+
+  if (!existingLink[0]) {
+    await sql(
+      `insert into ${linkTable} (cdpes_id, created_by, is_deleted)
+       values ($1, $2, 'f')`,
+      [cdpesId, createdBy],
+    );
+    return true;
+  }
+  if (existingLink[0].is_deleted === "t") {
+    await sql(
+      `update ${linkTable}
+       set is_deleted = 'f', created_by = coalesce($2, created_by)
+       where cdpes_id = $1`,
+      [cdpesId, createdBy],
+    );
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -49,6 +68,9 @@ export async function upsertCdpesAndLink(
   const cpfRaw = digitsOnly(input.cpf);
   const cpf = cpfRaw && cpfRaw.length === 11 ? cpfRaw : null;
   const nome = trunc(input.nome, 40);
+  if (!nome && !cpf) {
+    throw new Error("Informe ao menos nome ou CPF.");
+  }
   const celular = trunc(input.celular, 20);
   const email = trunc(input.email, 40);
   const by = trunc(createdBy, 80);
@@ -89,30 +111,7 @@ export async function upsertCdpesAndLink(
     throw new Error("Falha ao gravar public.cdpes");
   }
 
-  const linkTable = `${schema}.pessoa`;
-  const existingLink = await sql<{ cdpes_id: number; is_deleted: string }>(
-    `select cdpes_id, is_deleted from ${linkTable} where cdpes_id = $1`,
-    [cdpesId],
-  );
-
-  let linked = false;
-  if (!existingLink[0]) {
-    await sql(
-      `insert into ${linkTable} (cdpes_id, created_by, is_deleted)
-       values ($1, $2, 'f')`,
-      [cdpesId, by],
-    );
-    linked = true;
-  } else if (existingLink[0].is_deleted === "t") {
-    await sql(
-      `update ${linkTable}
-       set is_deleted = 'f', created_by = coalesce($2, created_by)
-       where cdpes_id = $1`,
-      [cdpesId, by],
-    );
-    linked = true;
-  }
-
+  const linked = await ensurePessoaLink(schema, cdpesId, by);
   return { cdpesId, linked };
 }
 
@@ -132,6 +131,21 @@ export async function listLinkedPessoas(
      limit $1`,
     [Math.min(Math.max(limit, 1), 200)],
   );
+}
+
+export async function softDeletePessoaLink(
+  schema: string,
+  cdpesId: number,
+): Promise<boolean> {
+  assertSchema(schema);
+  const rows = await sql<{ cdpes_id: number }>(
+    `update ${schema}.pessoa
+     set is_deleted = 't'
+     where cdpes_id = $1 and is_deleted = 'f'
+     returning cdpes_id`,
+    [cdpesId],
+  );
+  return Boolean(rows[0]);
 }
 
 export async function countLinkedPessoas(schema: string): Promise<number | null> {
