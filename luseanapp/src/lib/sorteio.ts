@@ -1,0 +1,147 @@
+import { sql } from "./db";
+
+export type SorteioPremioInput = {
+  ordempr: unknown;
+  premio: unknown;
+  grupo1: unknown;
+  grupo2: unknown;
+  grupo3: unknown;
+  grupo4: unknown;
+  grupo5: unknown;
+};
+
+export type SorteioRow = {
+  id: number;
+  data: string;
+  concurso: number;
+  ordempr: number;
+  premio: number;
+  grupo1: number;
+  grupo2: number;
+  grupo3: number;
+  grupo4: number;
+  grupo5: number;
+};
+
+function toNonNegInt(value: unknown, label: string): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) {
+    throw new Error(`${label} inválido.`);
+  }
+  return n;
+}
+
+function toPositiveInt(value: unknown, label: string): number {
+  const n = toNonNegInt(value, label);
+  if (n <= 0) throw new Error(`${label} inválido.`);
+  return n;
+}
+
+function toOrdempr(value: unknown): number {
+  const n = toPositiveInt(value, "ORDEMPR");
+  if (n < 1 || n > 5) throw new Error("ORDEMPR deve ser de 1 a 5.");
+  return n;
+}
+
+function parseDate(value: unknown): string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new Error("DATA inválida (use YYYY-MM-DD).");
+  }
+  const d = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) throw new Error("DATA inválida.");
+  return value;
+}
+
+function normalizePremio(p: SorteioPremioInput) {
+  return {
+    ordempr: toOrdempr(p.ordempr),
+    premio: toNonNegInt(p.premio, "PREMIO"),
+    grupo1: toNonNegInt(p.grupo1, "GRUPO1"),
+    grupo2: toNonNegInt(p.grupo2, "GRUPO2"),
+    grupo3: toNonNegInt(p.grupo3, "GRUPO3"),
+    grupo4: toNonNegInt(p.grupo4, "GRUPO4"),
+    grupo5: toNonNegInt(p.grupo5, "GRUPO5"),
+  };
+}
+
+/**
+ * Upsert all 5 prize rows for a concurso (ordempr 1..5).
+ * Soft-deletes any existing active rows for that concurso first, then inserts.
+ */
+export async function saveSorteioConcurso(input: {
+  data: unknown;
+  concurso: unknown;
+  premios: SorteioPremioInput[];
+  createdBy?: string | null;
+}): Promise<SorteioRow[]> {
+  const data = parseDate(input.data);
+  const concurso = toPositiveInt(input.concurso, "CONCURSO");
+  if (!Array.isArray(input.premios) || input.premios.length !== 5) {
+    throw new Error("Informe exatamente 5 prêmios (ORDEMPR 1 a 5).");
+  }
+
+  const premios = input.premios.map(normalizePremio);
+  const orders = new Set(premios.map((p) => p.ordempr));
+  if (orders.size !== 5) {
+    throw new Error("ORDEMPR deve cobrir 1 a 5 sem repetir.");
+  }
+  for (let i = 1; i <= 5; i++) {
+    if (!orders.has(i)) throw new Error(`Falta ORDEMPR ${i}.`);
+  }
+
+  await sql(
+    `update lusefin.sorteio
+     set is_deleted = 't'
+     where concurso = $1 and is_deleted = 'f'`,
+    [concurso],
+  );
+
+  const out: SorteioRow[] = [];
+  for (const p of premios.sort((a, b) => a.ordempr - b.ordempr)) {
+    const rows = await sql<SorteioRow>(
+      `insert into lusefin.sorteio
+         (data, concurso, ordempr, premio, grupo1, grupo2, grupo3, grupo4, grupo5, created_by, is_deleted)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'f')
+       returning id, data::text as data, concurso, ordempr, premio,
+                 grupo1, grupo2, grupo3, grupo4, grupo5`,
+      [
+        data,
+        concurso,
+        p.ordempr,
+        p.premio,
+        p.grupo1,
+        p.grupo2,
+        p.grupo3,
+        p.grupo4,
+        p.grupo5,
+        input.createdBy ?? null,
+      ],
+    );
+    if (rows[0]) out.push(rows[0]);
+  }
+  return out;
+}
+
+export async function listSorteios(limit = 100): Promise<SorteioRow[]> {
+  return sql<SorteioRow>(
+    `select id, data::text as data, concurso, ordempr, premio,
+            grupo1, grupo2, grupo3, grupo4, grupo5
+     from lusefin.sorteio
+     where is_deleted = 'f'
+     order by data desc, concurso desc, ordempr
+     limit $1`,
+    [Math.min(Math.max(limit, 1), 500)],
+  );
+}
+
+export async function softDeleteSorteioConcurso(concurso: number): Promise<number> {
+  const c = toPositiveInt(concurso, "CONCURSO");
+  const rows = await sql<{ id: number }>(
+    `update lusefin.sorteio
+     set is_deleted = 't'
+     where concurso = $1 and is_deleted = 'f'
+     returning id`,
+    [c],
+  );
+  return rows.length;
+}
