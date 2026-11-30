@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { PortalCadastroPanel } from "@/components/PortalCadastroPanel";
 import { PortalLogoutButton } from "@/components/PortalLogoutButton";
+import { PortalLusefinPanel } from "@/components/PortalLusefinPanel";
 import { SfragaOverviewPanel } from "@/components/SfragaOverviewPanel";
 import { getPortalSchema } from "@/lib/portal-schemas";
 import { requirePortalSchemaAccess } from "@/lib/portal-auth";
@@ -48,6 +49,8 @@ export default async function PortalSchemaPage({ params }: PageProps) {
         </p>
 
         <PortalCadastroPanel schema={schema.id} schemaLabel={schema.label} />
+
+        {schema.id === "lusefin" ? <PortalLusefinPanel /> : null}
 
         {overview ? <SfragaOverviewPanel overview={overview} /> : null}
 
