@@ -1,22 +1,38 @@
 import { NextResponse } from "next/server";
-import { requireIdentity } from "../../../../cursor/identity";
+import {
+  rateLimitIdentity,
+  readJsonBodyLimited,
+  requireCursorIdentity,
+  requireProductionIdentity,
+} from "@/lib/cursor-api-auth";
 import { APP_SCHEMA, databaseDiagnostics } from "@/lib/db";
 import { insertReclamante } from "@/lib/ingest";
 import type { Answers, FormSource } from "@/lib/form-types";
 
 export const runtime = "nodejs";
 
+/** ~64 KiB — intake answers should stay well under this. */
+const MAX_POST_BYTES = 64 * 1024;
+
+/** Cap intake spam from a single Cursor viewer. */
+const POST_RATE = { key: "reclamante-post", limit: 20, windowMs: 60_000 };
+
 export async function POST(request: Request) {
-  const identity = await requireIdentity(request);
+  const identity = await requireProductionIdentity(request);
   if (identity instanceof Response) return identity;
 
-  try {
-    const body = (await request.json()) as {
-      form_source?: FormSource;
-      answers?: Answers;
-      early_exit?: boolean;
-    };
+  const limited = rateLimitIdentity(identity, POST_RATE);
+  if (limited) return limited;
 
+  const parsed = await readJsonBodyLimited<{
+    form_source?: FormSource;
+    answers?: Answers;
+    early_exit?: boolean;
+  }>(request, MAX_POST_BYTES);
+  if (!parsed.ok) return parsed.response;
+
+  try {
+    const body = parsed.body;
     const source = body.form_source;
     if (source !== "trabalhista" && source !== "gestante") {
       return NextResponse.json({ error: "form_source inválido" }, { status: 400 });
@@ -46,7 +62,7 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
-  const identity = await requireIdentity(request);
+  const identity = await requireCursorIdentity(request);
   if (identity instanceof Response) return identity;
 
   const diag = databaseDiagnostics();

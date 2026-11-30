@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "migrate": "node scripts/migrate.mjs",
-    "create-app-user": "node scripts/create-app-user.mjs"
+    "create-app-user": "node scripts/create-app-user.mjs",
+    "sync-publish": "node scripts/sync-luseanapp-publish.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.17",

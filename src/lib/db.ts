@@ -78,9 +78,9 @@ export function normalizeDatabaseUrl(url: string): string {
 /**
  * SSL option for node-pg from the URL's sslmode (if any).
  * - disable → ssl off
- * - require / prefer / verify-* → TLS on (require uses rejectUnauthorized:false
- *   for hosts with self-signed certs; verify-full keeps verification)
- * - omitted → undefined (libpq/pg defaults; prefer TLS when the server offers it)
+ * - require / prefer / allow / verify-* → TLS on with certificate verification
+ * - set LUSEAN_SSL_INSECURE=1 only for self-signed lab hosts (disables verify)
+ * - omitted → undefined (libpq/pg defaults)
  */
 export function sslOptionFromDatabaseUrl(
   url: string,
@@ -88,11 +88,17 @@ export function sslOptionFromDatabaseUrl(
   try {
     const mode = (new URL(url).searchParams.get("sslmode") || "").toLowerCase();
     if (mode === "disable") return false;
-    if (mode === "require" || mode === "prefer" || mode === "allow") {
-      return { rejectUnauthorized: false };
-    }
-    if (mode === "verify-ca" || mode === "verify-full") {
-      return { rejectUnauthorized: true };
+    if (
+      mode === "require" ||
+      mode === "prefer" ||
+      mode === "allow" ||
+      mode === "verify-ca" ||
+      mode === "verify-full"
+    ) {
+      const insecure =
+        process.env.LUSEAN_SSL_INSECURE === "1" ||
+        process.env.LUSEAN_SSL_INSECURE === "true";
+      return { rejectUnauthorized: !insecure };
     }
     return undefined;
   } catch {
