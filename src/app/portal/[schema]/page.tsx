@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { PortalCadastroPanel } from "@/components/PortalCadastroPanel";
 import { PortalLogoutButton } from "@/components/PortalLogoutButton";
 import { SfragaOverviewPanel } from "@/components/SfragaOverviewPanel";
 import { getPortalSchema } from "@/lib/portal-schemas";
@@ -37,7 +38,7 @@ export default async function PortalSchemaPage({ params }: PageProps) {
 
   return (
     <main className="portal">
-      <section className="portal-hero portal-hero-center portal-placeholder">
+      <section className="portal-hero portal-hero-wide">
         <p className="portal-eyebrow">Ambiente liberado</p>
         <h1 className="portal-brand portal-brand-sm">{schema.label}</h1>
         <p className="portal-lead">
@@ -46,14 +47,9 @@ export default async function PortalSchemaPage({ params }: PageProps) {
           usuário <code className="portal-schema-code">{session.login}</code>
         </p>
 
-        {overview ? (
-          <SfragaOverviewPanel overview={overview} />
-        ) : (
-          <p className="portal-note">
-            Página provisória — ainda sem CRUD neste sistema. A prévia de dados
-            está disponível apenas em SFRAGA ADVOCACIA.
-          </p>
-        )}
+        <PortalCadastroPanel schema={schema.id} schemaLabel={schema.label} />
+
+        {overview ? <SfragaOverviewPanel overview={overview} /> : null}
 
         <div className="portal-actions portal-actions-center">
           <PortalLogoutButton />

@@ -13,19 +13,19 @@ export const PORTAL_SCHEMAS: readonly PortalSchema[] = [
   {
     id: "casarotaria",
     label: "CASA ROTÁRIA",
-    description: "Schema casarotaria — em breve",
+    description: "Schema casarotaria — cadastro de pessoas e empresas",
     hasDataPreview: false,
   },
   {
     id: "sfragaadv",
     label: "SFRAGA ADVOCACIA",
-    description: "Schema sfragaadv + public (prévia de dados)",
+    description: "Schema sfragaadv + public (cadastros e prévia)",
     hasDataPreview: true,
   },
   {
     id: "lusefin",
     label: "LUSEAN FINANÇAS",
-    description: "Schema lusefin — em breve",
+    description: "Schema lusefin — cadastro de pessoas e empresas",
     hasDataPreview: false,
   },
 ] as const;
