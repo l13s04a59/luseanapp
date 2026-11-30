@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { DevDbPingButton } from "@/components/DevDbPingButton";
 
+export const metadata = {
+  title: "SFraga Advocacia — Formulários",
+  description:
+    "Questionários de triagem trabalhista e gestante da SFraga Advocacia (módulo LuseanApp).",
+};
+
 export default function HomePage() {
   return (
     <main className="home">

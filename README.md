@@ -1,14 +1,21 @@
-# SFraga Advocacia — Formulários de intake
+# LuseanApp
 
-Aplicação Next.js (App Router) que substitui os questionários Tally de triagem trabalhista, com ingestão em PostgreSQL (`sfragaadv.reclamante`).
+Monorepo / app Next.js (App Router) do **LUSEAN SISTEMAS**: portal multi-esquema com cadastros compartilhados (`public`) e módulos por schema PostgreSQL.
+
+| Schema | Produto |
+|--------|---------|
+| `casarotaria` | Casa Rotária |
+| `sfragaadv` | SFraga Advocacia (formulários de intake + prévia) |
+| `lusefin` | Lusean Finanças |
+
+`public` guarda o que é comum às três (ex.: `app_user`, `cdpes`, `cdemp`). Cada schema tem vínculos (`pessoa`, `empresa`) e, no caso SFraga, tabelas próprias (`reclamante`).
 
 ## Rotas
 
-- `/` — links de teste
-- `/portal` — **LUSEAN SISTEMAS** (login; após auth redireciona só ao `schema_permitido`)
-- `/portal/casarotaria`, `/portal/sfragaadv`, `/portal/lusefin` — protegidos por sessão (prévia de dados só em sfragaadv)
-- `/formulario/trabalhista` — reclamante geral (`gestante=false`, `form_source=trabalhista`)
-- `/formulario/gestante` — gestante (`gestante=true`, `form_source=gestante`)
+- `/` — entrada dos formulários SFraga (vertical advocacia)
+- `/portal` — **LUSEAN SISTEMAS** (login; redireciona só ao `schema_permitido`)
+- `/portal/casarotaria`, `/portal/sfragaadv`, `/portal/lusefin` — cadastro de pessoas/empresas (+ prévia em sfragaadv)
+- `/formulario/trabalhista`, `/formulario/gestante` — intake SFraga → `sfragaadv.reclamante`
 - `/obrigado` — confirmação após envio
 
 ## Desenvolvimento
@@ -24,14 +31,18 @@ Preferir `LUSEAN_URL` (Postgres lusean). Sem URL externa válida, o envio usa PG
 
 ### Portal — LUSEAN SISTEMAS
 
-UI em português, título centrado **LUSEAN SISTEMAS**. Exige login (`public.app_user`); a sessão carrega um único `schema_permitido` (`sfragaadv` | `lusefin` | `casarotaria`) — sem chooser aberto dos três sistemas. Prévia de dados (incl. pessoas via `sfragaadv.pessoa`) só em SFRAGA ADVOCACIA.
+UI em português. Login em `public.app_user` (bcrypt); a sessão carrega um único `schema_permitido` (`sfragaadv` | `lusefin` | `casarotaria`). Cadastros de pessoas/empresas nos três ambientes; prévia extra só em SFRAGA ADVOCACIA.
 
 Primeiro usuário: `scripts/create-app-user.mjs` (bcrypt via env). Ver Project store `docs/portal-primeiro-login.md`.
 
 ### Hostinger (estático) — site **app-lusean**
 
-Pasta `hostinger/app-lusean/` (HTML/CSS) espelha a tela de login (sem auth real). Passo a passo: `hostinger/README.md` e Project store `docs/portal-esquemas.md`. Login + prévia Sfraga só na app Next.
+Pasta `hostinger/app-lusean/` (HTML/CSS) espelha a tela de login (sem auth real). Passo a passo: `hostinger/README.md` e Project store `docs/portal-esquemas.md`.
 
 O app Next completo (formulários + API + portal) continua em Node (Cursor Apps / VPS). Não use `output: 'export'` no Next raiz — as rotas `/api/*` quebrariam.
 
-Documentação: Project store `docs/formularios-intake.md`, `docs/portal-esquemas.md`, `docs/multi-tenant-pessoas-acesso.md`, `docs/portal-primeiro-login.md`.
+### Nome do repositório
+
+O GitHub deve ser `l13s04a59/luseanapp` (rename manual se ainda aparecer `sfragaadv`). Schemas Postgres **não** são renomeados. Ver Project store `docs/luseanapp-rename.md`.
+
+Documentação: Project store `docs/formularios-intake.md`, `docs/portal-esquemas.md`, `docs/multi-tenant-pessoas-acesso.md`, `docs/portal-primeiro-login.md`, `docs/public-shared-tables.md`.

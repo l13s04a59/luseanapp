@@ -15,9 +15,12 @@ const body = Source_Sans_3({
 });
 
 export const metadata: Metadata = {
-  title: "SFraga Advocacia — Formulários de triagem",
+  title: {
+    default: "LUSEAN SISTEMAS — LuseanApp",
+    template: "%s — LUSEAN SISTEMAS",
+  },
   description:
-    "Questionários de intake trabalhista e gestante da SFraga Advocacia.",
+    "LuseanApp: portal multi-esquema (Casa Rotária, SFraga Advocacia, Lusean Finanças) e cadastros compartilhados.",
 };
 
 export default function RootLayout({
