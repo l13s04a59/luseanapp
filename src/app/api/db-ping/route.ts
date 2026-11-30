@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireCursorIdentity } from "@/lib/cursor-api-auth";
 import { APP_SCHEMA, databaseDiagnostics, sql } from "@/lib/db";
 
 export const runtime = "nodejs";
@@ -6,9 +7,12 @@ export const runtime = "nodejs";
 /**
  * Desenvolvimento: abre a conexão (LUSEAN_URL) e aplica migrations pendentes
  * via ensureExternalMigrations — sem gravar formulário.
- * Resposta só com host/schema/status (sem secrets).
+ * Exige identidade Cursor (app privado/team). Resposta só com host/schema/status.
  */
-export async function GET() {
+export async function GET(request: Request) {
+  const identity = await requireCursorIdentity(request);
+  if (identity instanceof Response) return identity;
+
   const diag = databaseDiagnostics();
 
   try {
