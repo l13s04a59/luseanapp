@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LUSEAN SISTEMAS — Entrar</title>
+    <meta
+      name="description"
+      content="Login do portal LUSEAN SISTEMAS — app-lusean."
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="portal">
+      <section class="portal-hero portal-hero-center">
+        <h1 class="portal-brand">LUSEAN SISTEMAS</h1>
+        <p class="portal-lead">
+          Entre com seu login. Após autenticar, o portal abre somente o sistema
+          liberado para a sua conta (um schema por sessão).
+        </p>
+
+        <form class="portal-login" action="#" method="post" onsubmit="return false;">
+          <label class="portal-login-field">
+            <span>Login</span>
+            <input name="login" autocomplete="username" required disabled />
+          </label>
+          <label class="portal-login-field">
+            <span>Senha</span>
+            <input
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+              disabled
+            />
+          </label>
+          <button class="btn btn-primary" type="button" disabled>
+            Entrar
+          </button>
+        </form>
+
+        <p class="portal-note">
+          Pack estático Hostinger (<strong>app-lusean</strong>) não autentica
+          contra o banco. Use a app Next (Cursor) em <code>/portal</code> com
+          <code>LUSEAN_URL</code> e usuários em <code>public.app_user</code>.
+          Não há seletor aberto dos três sistemas para quem já está logado.
+        </p>
+
+        <p class="portal-foot">
+          Placeholders por schema:
+          <a href="casarotaria/">casarotaria</a> ·
+          <a href="sfragaadv/">sfragaadv</a> ·
+          <a href="lusefin/">lusefin</a>
+          (somente referência estática).
+        </p>
+      </section>
+    </main>
+  </body>
+</html>
