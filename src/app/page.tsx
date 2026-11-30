@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DevDbPingButton } from "@/components/DevDbPingButton";
 
 export default function HomePage() {
   return (
@@ -17,6 +18,7 @@ export default function HomePage() {
             Direito da Gestante
           </Link>
         </div>
+        <DevDbPingButton />
       </section>
     </main>
   );

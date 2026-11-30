@@ -123,6 +123,52 @@ a {
   backdrop-filter: blur(8px);
 }
 
+/* Desenvolvimento: teste de conexão/migrate — não é formulário */
+.dev-db-ping {
+  margin-top: 2.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px dashed var(--line);
+  max-width: 28rem;
+}
+
+.dev-db-ping-label {
+  margin: 0 0 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.btn-dev {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  padding: 0.65rem 1.1rem;
+  border-radius: 0.55rem;
+}
+
+.btn-dev:hover {
+  border-color: var(--ink-soft);
+  color: var(--ink);
+}
+
+.dev-db-ping-status {
+  margin: 0.65rem 0 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.dev-db-ping-status.is-ok {
+  color: var(--accent-deep);
+}
+
+.dev-db-ping-status.is-fail {
+  color: var(--danger);
+}
+
 .form-shell,
 .thank-shell {
   width: min(720px, 100%);
