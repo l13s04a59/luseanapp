@@ -1,9 +1,16 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { CotaRow } from "@/lib/cota";
 import type { PessoaLookupMatch } from "@/lib/pessoa";
 import type { SorteioRow } from "@/lib/sorteio";
+import {
+  emptyPessoaForm,
+  pessoaFormFromRecord,
+  pessoaFormToInput,
+  PortalPessoaFields,
+  type PessoaFormState,
+} from "./PortalPessoaFields";
 
 type Tab = "cotas" | "sorteios" | "pessoas";
 type Modo = "idle" | "inclusao" | "alteracao" | "lista";
@@ -76,11 +83,28 @@ export function PortalLusefinPanel() {
   const [pModo, setPModo] = useState<Modo>("idle");
   const [pMatches, setPMatches] = useState<PessoaLookupMatch[]>([]);
   const [pCdpesId, setPCdpesId] = useState<number | null>(null);
-  const [pNome, setPNome] = useState("");
-  const [pCpf, setPCpf] = useState("");
-  const [pCelular, setPCelular] = useState("");
-  const [pEmail, setPEmail] = useState("");
+  const [pForm, setPForm] = useState<PessoaFormState>(emptyPessoaForm);
   const [pExcluir, setPExcluir] = useState(false);
+  const [escolarOptions, setEscolarOptions] = useState<
+    { id: number; escol: string }[]
+  >([]);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await fetch("/api/portal/lookups/escolar", {
+          cache: "no-store",
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          items?: { id: number; escol: string }[];
+        };
+        if (res.ok && data.ok) setEscolarOptions(data.items ?? []);
+      } catch {
+        /* optional */
+      }
+    })();
+  }, []);
 
   function clearMsgs() {
     setError(null);
@@ -114,20 +138,14 @@ export function PortalLusefinPanel() {
     setPModo("idle");
     setPMatches([]);
     setPCdpesId(null);
-    setPNome("");
-    setPCpf("");
-    setPCelular("");
-    setPEmail("");
+    setPForm(emptyPessoaForm());
     setPExcluir(false);
     clearMsgs();
   }
 
   function fillPessoa(m: PessoaLookupMatch) {
     setPCdpesId(m.cdpes_id);
-    setPNome(m.nome ?? "");
-    setPCpf(m.cpf ?? "");
-    setPCelular(m.celular ?? "");
-    setPEmail(m.email ?? "");
+    setPForm(pessoaFormFromRecord(m));
     setPModo("alteracao");
     setPMatches([]);
     setPExcluir(false);
@@ -351,10 +369,10 @@ export function PortalLusefinPanel() {
         setPModo("inclusao");
         setPCdpesId(null);
         setPMatches([]);
-        setPNome(pBy === "nome" ? pQ : "");
-        setPCpf(pBy === "cpf" ? pQ.replace(/\D/g, "") : "");
-        setPCelular("");
-        setPEmail("");
+        const blank = emptyPessoaForm();
+        if (pBy === "nome") blank.nome = pQ;
+        if (pBy === "cpf") blank.cpf = pQ.replace(/\D/g, "");
+        setPForm(blank);
         setOkMsg("Não encontrado — modo Inclusão.");
       }
     } catch (err) {
@@ -378,10 +396,7 @@ export function PortalLusefinPanel() {
           action: pExcluir ? "delete" : "save",
           excluir: pExcluir,
           cdpes_id: pCdpesId ?? undefined,
-          nome: pNome,
-          cpf: pCpf,
-          celular: pCelular,
-          email: pEmail,
+          ...pessoaFormToInput(pForm),
         }),
       });
       const data = (await res.json()) as {
@@ -394,12 +409,14 @@ export function PortalLusefinPanel() {
       if (!res.ok || !data.ok) throw new Error(data.error || "Falha ao gravar.");
       if (pExcluir || data.deleted) {
         limparPessoa();
-        setOkMsg("Vínculo lusefin.pessoa excluído (soft-delete).");
+        setOkMsg(
+          "Vínculo lusefin.pessoa excluído (soft-delete). public.cdpes permanece.",
+        );
         return;
       }
       if (data.pessoa) {
         fillPessoa(data.pessoa);
-        setOkMsg("Gravado.");
+        setOkMsg("Gravado (public.cdpes completo + vínculo).");
       } else if (data.cdpesId) {
         setPCdpesId(data.cdpesId);
         setPModo("alteracao");
@@ -719,39 +736,14 @@ export function PortalLusefinPanel() {
                     · cdpes_id <code>{pCdpesId}</code>
                   </>
                 ) : null}
+                {" — "}todos os campos de <code>public.cdpes</code>
               </p>
-              <div className="portal-form-grid">
-                <label>
-                  Nome
-                  <input
-                    value={pNome}
-                    onChange={(e) => setPNome(e.target.value)}
-                    required={!pCpf}
-                  />
-                </label>
-                <label>
-                  CPF
-                  <input
-                    value={pCpf}
-                    onChange={(e) => setPCpf(e.target.value)}
-                    inputMode="numeric"
-                  />
-                </label>
-                <label>
-                  Celular
-                  <input
-                    value={pCelular}
-                    onChange={(e) => setPCelular(e.target.value)}
-                  />
-                </label>
-                <label>
-                  E-mail
-                  <input
-                    value={pEmail}
-                    onChange={(e) => setPEmail(e.target.value)}
-                  />
-                </label>
-              </div>
+              <PortalPessoaFields
+                value={pForm}
+                onChange={setPForm}
+                escolarOptions={escolarOptions}
+                disabled={busy}
+              />
               {pModo === "alteracao" ? (
                 <label className="portal-excluir">
                   <input
@@ -759,7 +751,7 @@ export function PortalLusefinPanel() {
                     checked={pExcluir}
                     onChange={(e) => setPExcluir(e.target.checked)}
                   />{" "}
-                  Quer Excluir? (só vínculo lusefin.pessoa)
+                  Quer Excluir? (só vínculo lusefin.pessoa — public permanece)
                 </label>
               ) : null}
               <div className="portal-manut-actions">

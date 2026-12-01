@@ -5,9 +5,10 @@ import { requirePortalApiSession } from "@/lib/portal-api-auth";
 import {
   getPessoaLusefinById,
   listLinkedPessoas,
-  savePessoaLusefinById,
+  savePessoaById,
   softDeletePessoaLink,
   upsertCdpesAndLink,
+  type CdpesInput,
 } from "@/lib/pessoa";
 
 export const runtime = "nodejs";
@@ -41,15 +42,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const parsed = await readJsonBodyLimited<{
-    action?: string;
-    excluir?: boolean;
-    cdpes_id?: number;
-    cpf?: string;
-    nome?: string;
-    celular?: string;
-    email?: string;
-  }>(request, MAX_BODY);
+  const parsed = await readJsonBodyLimited<
+    CdpesInput & {
+      action?: string;
+      excluir?: boolean;
+      cdpes_id?: number;
+    }
+  >(request, MAX_BODY);
   if (!parsed.ok) return parsed.response;
 
   try {
@@ -68,6 +67,7 @@ export async function POST(request: Request) {
             { status: 400 },
           );
         }
+        // Soft-delete vínculo only — public.cdpes stays.
         const removed = await softDeletePessoaLink(auth.schema, id);
         if (!removed) {
           return NextResponse.json(
@@ -78,45 +78,50 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: true, unlinked: id, deleted: true });
       }
 
-      // Alteração por id (manutenção LuseFin)
+      const fields: CdpesInput = {
+        cpf: body.cpf,
+        nome: body.nome,
+        dtnasc: body.dtnasc,
+        pai: body.pai,
+        mae: body.mae,
+        endlogr: body.endlogr,
+        endnum: body.endnum,
+        endcompl: body.endcompl,
+        endbai: body.endbai,
+        endcid: body.endcid,
+        enduf: body.enduf,
+        email: body.email,
+        celular: body.celular,
+        fone2: body.fone2,
+        redsoc: body.redsoc,
+        sexo: body.sexo,
+        escolar: body.escolar,
+        ocupacao: body.ocupacao,
+      };
+
       const cdpesId = Number(body.cdpes_id);
       if (Number.isFinite(cdpesId) && cdpesId > 0) {
-        if (auth.schema === "lusefin") {
-          const pessoa = await savePessoaLusefinById(
-            cdpesId,
-            {
-              cpf: body.cpf,
-              nome: body.nome,
-              celular: body.celular,
-              email: body.email,
-            },
-            auth.session.login,
-          );
-          return NextResponse.json({
-            ok: true,
-            cdpesId: pessoa.cdpes_id,
-            pessoa,
-            modo: "alteracao",
-            schema: auth.schema,
-          });
-        }
+        const pessoa = await savePessoaById(
+          auth.schema,
+          cdpesId,
+          fields,
+          auth.session.login,
+        );
+        return NextResponse.json({
+          ok: true,
+          cdpesId: pessoa.cdpes_id,
+          pessoa,
+          modo: "alteracao",
+          schema: auth.schema,
+        });
       }
 
       const result = await upsertCdpesAndLink(
         auth.schema,
-        {
-          cpf: body.cpf,
-          nome: body.nome,
-          celular: body.celular,
-          email: body.email,
-        },
+        fields,
         auth.session.login,
       );
-
-      const pessoa =
-        auth.schema === "lusefin"
-          ? await getPessoaLusefinById(result.cdpesId)
-          : null;
+      const pessoa = await getPessoaLusefinById(result.cdpesId);
 
       return NextResponse.json({
         ok: true,

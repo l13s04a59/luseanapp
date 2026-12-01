@@ -4,6 +4,20 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { LinkedEmpresa } from "@/lib/empresa";
 import type { LinkedPessoa } from "@/lib/pessoa";
 import type { PortalSchemaId } from "@/lib/portal-schemas";
+import {
+  emptyEmpresaForm,
+  empresaFormFromRecord,
+  empresaFormToInput,
+  PortalEmpresaFields,
+  type EmpresaFormState,
+} from "./PortalEmpresaFields";
+import {
+  emptyPessoaForm,
+  pessoaFormFromRecord,
+  pessoaFormToInput,
+  PortalPessoaFields,
+  type PessoaFormState,
+} from "./PortalPessoaFields";
 
 type Tab = "pessoas" | "empresas";
 
@@ -12,26 +26,18 @@ type Props = {
   schemaLabel: string;
 };
 
-const emptyPessoa = { nome: "", cpf: "", celular: "", email: "" };
-const emptyEmpresa = {
-  razao_social: "",
-  nome_fantasia: "",
-  cnpj: "",
-  segmento: "",
-  contato_principal: "",
-  telefone: "",
-  email: "",
-  end_cidade: "",
-  end_uf: "",
-  end_cep: "",
-};
-
 export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
   const [tab, setTab] = useState<Tab>("pessoas");
   const [pessoas, setPessoas] = useState<LinkedPessoa[]>([]);
   const [empresas, setEmpresas] = useState<LinkedEmpresa[]>([]);
-  const [pessoaForm, setPessoaForm] = useState(emptyPessoa);
-  const [empresaForm, setEmpresaForm] = useState(emptyEmpresa);
+  const [pessoaForm, setPessoaForm] = useState<PessoaFormState>(emptyPessoaForm);
+  const [empresaForm, setEmpresaForm] =
+    useState<EmpresaFormState>(emptyEmpresaForm);
+  const [editPessoaId, setEditPessoaId] = useState<number | null>(null);
+  const [editEmpresaId, setEditEmpresaId] = useState<number | null>(null);
+  const [escolarOptions, setEscolarOptions] = useState<
+    { id: number; escol: string }[]
+  >([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,9 +47,10 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
     setLoading(true);
     setError(null);
     try {
-      const [pRes, eRes] = await Promise.all([
+      const [pRes, eRes, escRes] = await Promise.all([
         fetch("/api/portal/pessoas", { cache: "no-store" }),
         fetch("/api/portal/empresas", { cache: "no-store" }),
+        fetch("/api/portal/lookups/escolar", { cache: "no-store" }),
       ]);
       const pData = (await pRes.json()) as {
         ok?: boolean;
@@ -55,6 +62,10 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
         error?: string;
         empresas?: LinkedEmpresa[];
       };
+      const escData = (await escRes.json()) as {
+        ok?: boolean;
+        items?: { id: number; escol: string }[];
+      };
       if (!pRes.ok || !pData.ok) {
         throw new Error(pData.error || "Falha ao carregar pessoas.");
       }
@@ -63,6 +74,9 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
       }
       setPessoas(pData.pessoas ?? []);
       setEmpresas(eData.empresas ?? []);
+      if (escRes.ok && escData.ok) {
+        setEscolarOptions(escData.items ?? []);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao carregar.");
     } finally {
@@ -83,14 +97,29 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
       const res = await fetch("/api/portal/pessoas", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(pessoaForm),
+        body: JSON.stringify({
+          ...pessoaFormToInput(pessoaForm),
+          cdpes_id: editPessoaId ?? undefined,
+        }),
       });
-      const data = (await res.json()) as { ok?: boolean; error?: string };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        pessoa?: LinkedPessoa;
+        cdpesId?: number;
+      };
       if (!res.ok || !data.ok) {
         throw new Error(data.error || "Falha ao gravar pessoa.");
       }
-      setPessoaForm(emptyPessoa);
-      setOkMsg("Pessoa gravada e vinculada a este ambiente.");
+      if (data.pessoa) {
+        setEditPessoaId(data.pessoa.cdpes_id);
+        setPessoaForm(pessoaFormFromRecord(data.pessoa));
+      } else if (data.cdpesId) {
+        setEditPessoaId(data.cdpesId);
+      }
+      setOkMsg(
+        "Pessoa gravada (public.cdpes) e vínculo deste ambiente mantido. Exclusão remove só o vínculo.",
+      );
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao gravar.");
@@ -108,14 +137,26 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
       const res = await fetch("/api/portal/empresas", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(empresaForm),
+        body: JSON.stringify(empresaFormToInput(empresaForm)),
       });
-      const data = (await res.json()) as { ok?: boolean; error?: string };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        empresa?: LinkedEmpresa;
+        cdempId?: number;
+      };
       if (!res.ok || !data.ok) {
         throw new Error(data.error || "Falha ao gravar empresa.");
       }
-      setEmpresaForm(emptyEmpresa);
-      setOkMsg("Empresa gravada e vinculada a este ambiente.");
+      if (data.empresa) {
+        setEditEmpresaId(data.empresa.cdemp_id);
+        setEmpresaForm(empresaFormFromRecord(data.empresa));
+      } else if (data.cdempId) {
+        setEditEmpresaId(data.cdempId);
+      }
+      setOkMsg(
+        "Empresa gravada (public.cdemp) e vínculo deste ambiente mantido. Exclusão remove só o vínculo.",
+      );
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao gravar.");
@@ -125,7 +166,8 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
   }
 
   async function unlinkPessoa(id: number) {
-    if (!confirm("Remover o vínculo desta pessoa neste ambiente?")) return;
+    if (!confirm("Remover só o vínculo neste ambiente? (public.cdpes permanece)"))
+      return;
     setSaving(true);
     setError(null);
     setOkMsg(null);
@@ -139,7 +181,11 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
       if (!res.ok || !data.ok) {
         throw new Error(data.error || "Falha ao remover vínculo.");
       }
-      setOkMsg("Vínculo de pessoa removido.");
+      if (editPessoaId === id) {
+        setEditPessoaId(null);
+        setPessoaForm(emptyPessoaForm());
+      }
+      setOkMsg("Vínculo de pessoa removido (soft-delete no schema).");
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao remover.");
@@ -149,7 +195,10 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
   }
 
   async function unlinkEmpresa(id: number) {
-    if (!confirm("Remover o vínculo desta empresa neste ambiente?")) return;
+    if (
+      !confirm("Remover só o vínculo neste ambiente? (public.cdemp permanece)")
+    )
+      return;
     setSaving(true);
     setError(null);
     setOkMsg(null);
@@ -163,7 +212,11 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
       if (!res.ok || !data.ok) {
         throw new Error(data.error || "Falha ao remover vínculo.");
       }
-      setOkMsg("Vínculo de empresa removido.");
+      if (editEmpresaId === id) {
+        setEditEmpresaId(null);
+        setEmpresaForm(emptyEmpresaForm());
+      }
+      setOkMsg("Vínculo de empresa removido (soft-delete no schema).");
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao remover.");
@@ -177,8 +230,8 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
       <header className="portal-cadastro-head">
         <h2 className="portal-data-title">Cadastros compartilhados</h2>
         <p className="portal-data-hint">
-          Pessoas (<code>public.cdpes</code>) e empresas (
-          <code>public.cdemp</code>) com vínculo em{" "}
+          Dados completos em <code>public.cdpes</code> / <code>public.cdemp</code>{" "}
+          + vínculo em{" "}
           <code>
             {schema}.pessoa
           </code>{" "}
@@ -186,7 +239,7 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
           <code>
             {schema}.empresa
           </code>{" "}
-          — ambiente <strong>{schemaLabel}</strong>.
+          — <strong>{schemaLabel}</strong>. Remover vínculo não apaga o public.
         </p>
       </header>
 
@@ -225,66 +278,37 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
       {tab === "pessoas" ? (
         <div className="portal-cadastro-pane" role="tabpanel">
           <form className="portal-crud-form" onSubmit={savePessoa} noValidate>
-            <h3 className="portal-data-subtitle">Nova / atualizar pessoa</h3>
-            <p className="portal-data-hint">
-              CPF com 11 dígitos atualiza o cadastro existente; sem CPF cria
-              novo registro.
-            </p>
-            <div className="portal-form-grid">
-              <label className="portal-login-field">
-                <span>Nome</span>
-                <input
-                  value={pessoaForm.nome}
-                  onChange={(e) =>
-                    setPessoaForm((f) => ({ ...f, nome: e.target.value }))
-                  }
-                  maxLength={40}
-                  disabled={saving}
-                />
-              </label>
-              <label className="portal-login-field">
-                <span>CPF</span>
-                <input
-                  value={pessoaForm.cpf}
-                  onChange={(e) =>
-                    setPessoaForm((f) => ({ ...f, cpf: e.target.value }))
-                  }
-                  inputMode="numeric"
-                  placeholder="somente dígitos"
-                  disabled={saving}
-                />
-              </label>
-              <label className="portal-login-field">
-                <span>Celular</span>
-                <input
-                  value={pessoaForm.celular}
-                  onChange={(e) =>
-                    setPessoaForm((f) => ({ ...f, celular: e.target.value }))
-                  }
-                  maxLength={20}
-                  disabled={saving}
-                />
-              </label>
-              <label className="portal-login-field">
-                <span>E-mail</span>
-                <input
-                  type="email"
-                  value={pessoaForm.email}
-                  onChange={(e) =>
-                    setPessoaForm((f) => ({ ...f, email: e.target.value }))
-                  }
-                  maxLength={40}
-                  disabled={saving}
-                />
-              </label>
+            <h3 className="portal-data-subtitle">
+              {editPessoaId
+                ? `Alterar pessoa #${editPessoaId}`
+                : "Nova / atualizar pessoa"}
+            </h3>
+            <PortalPessoaFields
+              value={pessoaForm}
+              onChange={setPessoaForm}
+              escolarOptions={escolarOptions}
+              disabled={saving}
+            />
+            <div className="portal-manut-actions">
+              <button
+                className="btn btn-primary"
+                type="submit"
+                disabled={saving || loading}
+              >
+                {saving ? "Gravando…" : "Salvar pessoa"}
+              </button>
+              <button
+                type="button"
+                className="portal-btn portal-btn-secondary"
+                disabled={saving}
+                onClick={() => {
+                  setEditPessoaId(null);
+                  setPessoaForm(emptyPessoaForm());
+                }}
+              >
+                Limpar
+              </button>
             </div>
-            <button
-              className="btn btn-primary"
-              type="submit"
-              disabled={saving || loading}
-            >
-              {saving ? "Gravando…" : "Salvar pessoa"}
-            </button>
           </form>
 
           <h3 className="portal-data-subtitle">Vinculadas neste ambiente</h3>
@@ -302,17 +326,31 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
                       #{p.cdpes_id}
                       {p.cpf ? ` · CPF ${p.cpf}` : ""}
                       {p.celular ? ` · ${p.celular}` : ""}
-                      {p.email ? ` · ${p.email}` : ""}
+                      {p.endcid ? ` · ${p.endcid}/${p.enduf ?? ""}` : ""}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-ghost portal-unlink-btn"
-                    disabled={saving}
-                    onClick={() => unlinkPessoa(p.cdpes_id)}
-                  >
-                    Remover vínculo
-                  </button>
+                  <div className="portal-manut-actions">
+                    <button
+                      type="button"
+                      className="portal-linkish"
+                      disabled={saving}
+                      onClick={() => {
+                        setEditPessoaId(p.cdpes_id);
+                        setPessoaForm(pessoaFormFromRecord(p));
+                        setOkMsg("Dados de public.cdpes carregados na tela.");
+                      }}
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost portal-unlink-btn"
+                      disabled={saving}
+                      onClick={() => unlinkPessoa(p.cdpes_id)}
+                    >
+                      Remover vínculo
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -321,150 +359,36 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
       ) : (
         <div className="portal-cadastro-pane" role="tabpanel">
           <form className="portal-crud-form" onSubmit={saveEmpresa} noValidate>
-            <h3 className="portal-data-subtitle">Nova / atualizar empresa</h3>
-            <p className="portal-data-hint">
-              CNPJ com 14 dígitos é obrigatório; se já existir em{" "}
-              <code>public.cdemp</code>, atualiza e vincula a este schema.
-            </p>
-            <div className="portal-form-grid">
-              <label className="portal-login-field portal-span-2">
-                <span>Razão social *</span>
-                <input
-                  required
-                  value={empresaForm.razao_social}
-                  onChange={(e) =>
-                    setEmpresaForm((f) => ({
-                      ...f,
-                      razao_social: e.target.value,
-                    }))
-                  }
-                  maxLength={200}
-                  disabled={saving}
-                />
-              </label>
-              <label className="portal-login-field">
-                <span>Nome fantasia</span>
-                <input
-                  value={empresaForm.nome_fantasia}
-                  onChange={(e) =>
-                    setEmpresaForm((f) => ({
-                      ...f,
-                      nome_fantasia: e.target.value,
-                    }))
-                  }
-                  maxLength={200}
-                  disabled={saving}
-                />
-              </label>
-              <label className="portal-login-field">
-                <span>CNPJ *</span>
-                <input
-                  required
-                  value={empresaForm.cnpj}
-                  onChange={(e) =>
-                    setEmpresaForm((f) => ({ ...f, cnpj: e.target.value }))
-                  }
-                  inputMode="numeric"
-                  placeholder="somente dígitos"
-                  disabled={saving}
-                />
-              </label>
-              <label className="portal-login-field">
-                <span>Segmento</span>
-                <input
-                  value={empresaForm.segmento}
-                  onChange={(e) =>
-                    setEmpresaForm((f) => ({ ...f, segmento: e.target.value }))
-                  }
-                  maxLength={120}
-                  disabled={saving}
-                />
-              </label>
-              <label className="portal-login-field">
-                <span>Contato principal</span>
-                <input
-                  value={empresaForm.contato_principal}
-                  onChange={(e) =>
-                    setEmpresaForm((f) => ({
-                      ...f,
-                      contato_principal: e.target.value,
-                    }))
-                  }
-                  maxLength={120}
-                  disabled={saving}
-                />
-              </label>
-              <label className="portal-login-field">
-                <span>Telefone</span>
-                <input
-                  value={empresaForm.telefone}
-                  onChange={(e) =>
-                    setEmpresaForm((f) => ({ ...f, telefone: e.target.value }))
-                  }
-                  maxLength={20}
-                  disabled={saving}
-                />
-              </label>
-              <label className="portal-login-field">
-                <span>E-mail</span>
-                <input
-                  type="email"
-                  value={empresaForm.email}
-                  onChange={(e) =>
-                    setEmpresaForm((f) => ({ ...f, email: e.target.value }))
-                  }
-                  maxLength={200}
-                  disabled={saving}
-                />
-              </label>
-              <label className="portal-login-field">
-                <span>Cidade</span>
-                <input
-                  value={empresaForm.end_cidade}
-                  onChange={(e) =>
-                    setEmpresaForm((f) => ({
-                      ...f,
-                      end_cidade: e.target.value,
-                    }))
-                  }
-                  maxLength={120}
-                  disabled={saving}
-                />
-              </label>
-              <label className="portal-login-field">
-                <span>UF</span>
-                <input
-                  value={empresaForm.end_uf}
-                  onChange={(e) =>
-                    setEmpresaForm((f) => ({
-                      ...f,
-                      end_uf: e.target.value.toUpperCase(),
-                    }))
-                  }
-                  maxLength={2}
-                  disabled={saving}
-                />
-              </label>
-              <label className="portal-login-field">
-                <span>CEP</span>
-                <input
-                  value={empresaForm.end_cep}
-                  onChange={(e) =>
-                    setEmpresaForm((f) => ({ ...f, end_cep: e.target.value }))
-                  }
-                  inputMode="numeric"
-                  placeholder="8 dígitos"
-                  disabled={saving}
-                />
-              </label>
+            <h3 className="portal-data-subtitle">
+              {editEmpresaId
+                ? `Alterar empresa #${editEmpresaId}`
+                : "Nova / atualizar empresa"}
+            </h3>
+            <PortalEmpresaFields
+              value={empresaForm}
+              onChange={setEmpresaForm}
+              disabled={saving}
+            />
+            <div className="portal-manut-actions">
+              <button
+                className="btn btn-primary"
+                type="submit"
+                disabled={saving || loading}
+              >
+                {saving ? "Gravando…" : "Salvar empresa"}
+              </button>
+              <button
+                type="button"
+                className="portal-btn portal-btn-secondary"
+                disabled={saving}
+                onClick={() => {
+                  setEditEmpresaId(null);
+                  setEmpresaForm(emptyEmpresaForm());
+                }}
+              >
+                Limpar
+              </button>
             </div>
-            <button
-              className="btn btn-primary"
-              type="submit"
-              disabled={saving || loading}
-            >
-              {saving ? "Gravando…" : "Salvar empresa"}
-            </button>
           </form>
 
           <h3 className="portal-data-subtitle">Vinculadas neste ambiente</h3>
@@ -474,26 +398,39 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
             <p className="portal-data-hint">Nenhuma empresa vinculada ainda.</p>
           ) : (
             <ul className="portal-crud-list" role="list">
-              {empresas.map((emp) => (
-                <li key={emp.cdemp_id}>
+              {empresas.map((em) => (
+                <li key={em.cdemp_id}>
                   <div>
-                    <strong>{emp.razao_social}</strong>
+                    <strong>{em.razao_social}</strong>
                     <span className="portal-crud-meta">
-                      #{emp.cdemp_id} · CNPJ {emp.cnpj}
-                      {emp.nome_fantasia ? ` · ${emp.nome_fantasia}` : ""}
-                      {emp.end_cidade
-                        ? ` · ${emp.end_cidade}${emp.end_uf ? `/${emp.end_uf}` : ""}`
+                      #{em.cdemp_id} · CNPJ {em.cnpj}
+                      {em.end_cidade
+                        ? ` · ${em.end_cidade}/${em.end_uf ?? ""}`
                         : ""}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-ghost portal-unlink-btn"
-                    disabled={saving}
-                    onClick={() => unlinkEmpresa(emp.cdemp_id)}
-                  >
-                    Remover vínculo
-                  </button>
+                  <div className="portal-manut-actions">
+                    <button
+                      type="button"
+                      className="portal-linkish"
+                      disabled={saving}
+                      onClick={() => {
+                        setEditEmpresaId(em.cdemp_id);
+                        setEmpresaForm(empresaFormFromRecord(em));
+                        setOkMsg("Dados de public.cdemp carregados na tela.");
+                      }}
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost portal-unlink-btn"
+                      disabled={saving}
+                      onClick={() => unlinkEmpresa(em.cdemp_id)}
+                    >
+                      Remover vínculo
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
