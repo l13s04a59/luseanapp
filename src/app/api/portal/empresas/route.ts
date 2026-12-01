@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
+import { readJsonBodyLimited } from "@/lib/cursor-api-auth";
+import { withPortalSchema } from "@/lib/db";
 import {
+  getEmpresaById,
   listLinkedEmpresas,
   softDeleteEmpresaLink,
   upsertCdempAndLink,
 } from "@/lib/empresa";
-import { withPortalSchema } from "@/lib/db";
 import { requirePortalApiSession } from "@/lib/portal-api-auth";
 
 export const runtime = "nodejs";
+
+const MAX_BODY = 64 * 1024;
 
 export async function GET(request: Request) {
   const auth = await requirePortalApiSession(request);
@@ -36,35 +40,45 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  try {
-    const body = (await request.json()) as {
-      action?: string;
-      cdemp_id?: number;
-      razao_social?: string;
-      nome_fantasia?: string;
-      cnpj?: string;
-      segmento?: string;
-      contato_principal?: string;
-      telefone?: string;
-      email?: string;
-      end_logradouro?: string;
-      end_numero?: string;
-      end_complemento?: string;
-      end_bairro?: string;
-      end_cidade?: string;
-      end_uf?: string;
-      end_cep?: string;
-      site?: string;
-      inscricao_estadual?: string;
-      inscricao_municipal?: string;
-      observacoes?: string;
-    };
+  const parsed = await readJsonBodyLimited<{
+    action?: string;
+    excluir?: boolean;
+    cdemp_id?: number;
+    razao_social?: string;
+    nome_fantasia?: string;
+    cnpj?: string;
+    segmento?: string;
+    contato_principal?: string;
+    telefone?: string;
+    email?: string;
+    end_logradouro?: string;
+    end_numero?: string;
+    end_complemento?: string;
+    end_bairro?: string;
+    end_cidade?: string;
+    end_uf?: string;
+    end_cep?: string;
+    site?: string;
+    inscricao_estadual?: string;
+    inscricao_municipal?: string;
+    observacoes?: string;
+  }>(request, MAX_BODY);
+  if (!parsed.ok) return parsed.response;
 
+  try {
     return await withPortalSchema(auth.schema, async () => {
-      if (body.action === "unlink") {
+      const body = parsed.body;
+      if (
+        body.action === "unlink" ||
+        body.action === "delete" ||
+        body.excluir === true
+      ) {
         const id = Number(body.cdemp_id);
         if (!Number.isFinite(id) || id <= 0) {
-          return NextResponse.json({ error: "cdemp_id inválido." }, { status: 400 });
+          return NextResponse.json(
+            { error: "cdemp_id inválido." },
+            { status: 400 },
+          );
         }
         const removed = await softDeleteEmpresaLink(auth.schema, id);
         if (!removed) {
@@ -73,7 +87,7 @@ export async function POST(request: Request) {
             { status: 404 },
           );
         }
-        return NextResponse.json({ ok: true, unlinked: id });
+        return NextResponse.json({ ok: true, unlinked: id, deleted: true });
       }
 
       const result = await upsertCdempAndLink(
@@ -101,10 +115,12 @@ export async function POST(request: Request) {
         auth.session.login,
       );
 
+      const empresa = await getEmpresaById(result.cdempId);
       return NextResponse.json({
         ok: true,
         cdempId: result.cdempId,
         linked: result.linked,
+        empresa,
         schema: auth.schema,
       });
     });

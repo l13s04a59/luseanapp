@@ -29,11 +29,29 @@ export type LinkedEmpresa = {
   nome_fantasia: string | null;
   cnpj: string;
   segmento: string | null;
+  contato_principal: string | null;
   telefone: string | null;
   email: string | null;
+  end_logradouro: string | null;
+  end_numero: string | null;
+  end_complemento: string | null;
+  end_bairro: string | null;
   end_cidade: string | null;
   end_uf: string | null;
+  end_cep: string | null;
+  site: string | null;
+  inscricao_estadual: string | null;
+  inscricao_municipal: string | null;
+  observacoes: string | null;
 };
+
+const CDEMP_SELECT = `
+  e.id as cdemp_id, e.razao_social, e.nome_fantasia, e.cnpj, e.segmento,
+  e.contato_principal, e.telefone, e.email,
+  e.end_logradouro, e.end_numero, e.end_complemento, e.end_bairro,
+  e.end_cidade, e.end_uf, e.end_cep, e.site,
+  e.inscricao_estadual, e.inscricao_municipal, e.observacoes
+`;
 
 function assertSchema(schema: string): asserts schema is PortalSchemaId {
   if (!(PORTAL_SCHEMA_IDS as readonly string[]).includes(schema)) {
@@ -215,8 +233,7 @@ export async function listLinkedEmpresas(
   assertSchema(schema);
   const linkTable = `${schema}.empresa`;
   return sql<LinkedEmpresa>(
-    `select e.id as cdemp_id, e.razao_social, e.nome_fantasia, e.cnpj,
-            e.segmento, e.telefone, e.email, e.end_cidade, e.end_uf
+    `select ${CDEMP_SELECT}
      from ${linkTable} l
      join public.cdemp e on e.id = l.cdemp_id
      where l.is_deleted = 'f' and e.is_deleted = 'f'
@@ -226,6 +243,20 @@ export async function listLinkedEmpresas(
   );
 }
 
+export async function getEmpresaById(
+  cdempId: number,
+): Promise<LinkedEmpresa | null> {
+  const rows = await sql<LinkedEmpresa>(
+    `select ${CDEMP_SELECT}
+     from public.cdemp e
+     where e.id = $1 and e.is_deleted = 'f'
+     limit 1`,
+    [cdempId],
+  );
+  return rows[0] ?? null;
+}
+
+/** Soft-delete schema vínculo only — never public.cdemp. */
 export async function softDeleteEmpresaLink(
   schema: string,
   cdempId: number,
@@ -239,6 +270,43 @@ export async function softDeleteEmpresaLink(
     [cdempId],
   );
   return Boolean(rows[0]);
+}
+
+export async function lookupEmpresaByCnpj(
+  schema: string,
+  cnpjRaw: string,
+): Promise<{
+  found: boolean;
+  modo: "inclusao" | "alteracao";
+  record?: LinkedEmpresa;
+}> {
+  assertSchema(schema);
+  const cnpjDigits = digitsOnly(cnpjRaw);
+  const cnpj = cnpjDigits && cnpjDigits.length === 14 ? cnpjDigits : null;
+  if (!cnpj) throw new Error("CNPJ deve ter 14 dígitos.");
+
+  const linked = await sql<LinkedEmpresa>(
+    `select ${CDEMP_SELECT}
+     from ${schema}.empresa l
+     join public.cdemp e on e.id = l.cdemp_id
+     where l.is_deleted = 'f' and e.is_deleted = 'f' and e.cnpj = $1
+     limit 1`,
+    [cnpj],
+  );
+  if (linked[0]) {
+    return { found: true, modo: "alteracao", record: linked[0] };
+  }
+  const globalId = await sql<{ id: number }>(
+    `select id from public.cdemp where cnpj = $1 and is_deleted = 'f' limit 1`,
+    [cnpj],
+  );
+  if (globalId[0]?.id) {
+    const global = await getEmpresaById(globalId[0].id);
+    if (global) {
+      return { found: true, modo: "alteracao", record: global };
+    }
+  }
+  return { found: false, modo: "inclusao" };
 }
 
 export async function countLinkedEmpresas(
