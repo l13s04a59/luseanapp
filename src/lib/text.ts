@@ -15,3 +15,8 @@ export function trunc(
   if (!s) return null;
   return s.length > max ? s.slice(0, max) : s;
 }
+
+/** Escape `\`, `%`, `_` for use inside SQL LIKE/ILIKE patterns. */
+export function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
