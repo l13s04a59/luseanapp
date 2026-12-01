@@ -847,6 +847,67 @@ a {
   background: #fff;
 }
 
+.portal-field-hint {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.75rem;
+  color: rgba(12, 28, 36, 0.55);
+  font-weight: 500;
+}
+
+.softseek-combo {
+  margin: 0.35rem 0 0.75rem;
+  border: 1px solid rgba(12, 28, 36, 0.16);
+  border-radius: 0.55rem;
+  background: #fff;
+  overflow: hidden;
+}
+
+.softseek-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem 0;
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.softseek-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 0.45rem 0.75rem;
+  font: inherit;
+  cursor: pointer;
+  color: var(--ink);
+}
+
+.softseek-option.is-active,
+.softseek-option:hover {
+  background: rgba(20, 110, 130, 0.12);
+}
+
+.softseek-label {
+  font-weight: 650;
+}
+
+.softseek-detail {
+  font-size: 0.82rem;
+  color: rgba(12, 28, 36, 0.62);
+}
+
+.softseek-hint,
+.softseek-empty {
+  margin: 0;
+  padding: 0.4rem 0.75rem 0.55rem;
+  font-size: 0.78rem;
+  color: rgba(12, 28, 36, 0.58);
+}
+
 @media (max-width: 640px) {
   .portal-form-grid {
     grid-template-columns: 1fr;

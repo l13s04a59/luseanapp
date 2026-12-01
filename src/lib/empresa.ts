@@ -1,6 +1,7 @@
+import { requireValidCnpj } from "./br-docs";
 import { sql } from "./db";
 import { PORTAL_SCHEMA_IDS, type PortalSchemaId } from "./portal-schemas";
-import { digitsOnly, trunc } from "./text";
+import { digitsOnly, escapeLike, trunc } from "./text";
 
 export type CdempInput = {
   razao_social?: string | null;
@@ -100,11 +101,7 @@ export async function upsertCdempAndLink(
 ): Promise<{ cdempId: number; linked: boolean }> {
   assertSchema(schema);
 
-  const cnpjRaw = digitsOnly(input.cnpj);
-  const cnpj = cnpjRaw && cnpjRaw.length === 14 ? cnpjRaw : null;
-  if (!cnpj) {
-    throw new Error("CNPJ inválido — informe 14 dígitos.");
-  }
+  const cnpj = requireValidCnpj(input.cnpj);
 
   const razao = trunc(input.razao_social, 200);
   if (!razao) {
@@ -277,36 +274,85 @@ export async function lookupEmpresaByCnpj(
   cnpjRaw: string,
 ): Promise<{
   found: boolean;
-  modo: "inclusao" | "alteracao";
+  modo: "inclusao" | "alteracao" | "lista";
   record?: LinkedEmpresa;
+  matches?: LinkedEmpresa[];
+  truncated?: boolean;
 }> {
   assertSchema(schema);
-  const cnpjDigits = digitsOnly(cnpjRaw);
-  const cnpj = cnpjDigits && cnpjDigits.length === 14 ? cnpjDigits : null;
-  if (!cnpj) throw new Error("CNPJ deve ter 14 dígitos.");
+  const cnpj = requireValidCnpj(cnpjRaw);
 
-  const linked = await sql<LinkedEmpresa>(
+  const global = await sql<LinkedEmpresa>(
     `select ${CDEMP_SELECT}
-     from ${schema}.empresa l
-     join public.cdemp e on e.id = l.cdemp_id
-     where l.is_deleted = 'f' and e.is_deleted = 'f' and e.cnpj = $1
+     from public.cdemp e
+     where e.is_deleted = 'f' and e.cnpj = $1
      limit 1`,
     [cnpj],
   );
-  if (linked[0]) {
-    return { found: true, modo: "alteracao", record: linked[0] };
+  if (global[0]) {
+    return {
+      found: true,
+      modo: "alteracao",
+      record: global[0],
+      matches: [global[0]],
+    };
   }
-  const globalId = await sql<{ id: number }>(
-    `select id from public.cdemp where cnpj = $1 and is_deleted = 'f' limit 1`,
-    [cnpj],
+  return { found: false, modo: "inclusao", matches: [] };
+}
+
+/**
+ * Empresa lookup: CNPJ exact or nome_fantasia softseek (ILIKE on public.cdemp).
+ */
+export async function lookupEmpresa(
+  schema: string,
+  input: { by: "cnpj" | "nome_fantasia"; q: string },
+): Promise<{
+  found: boolean;
+  modo: "inclusao" | "alteracao" | "lista";
+  record?: LinkedEmpresa;
+  matches: LinkedEmpresa[];
+  truncated?: boolean;
+}> {
+  assertSchema(schema);
+  const q = String(input.q ?? "").trim();
+  if (!q) throw new Error("Informe CNPJ ou nome fantasia para buscar.");
+
+  if (input.by === "cnpj") {
+    const byCnpj = await lookupEmpresaByCnpj(schema, q);
+    return {
+      found: byCnpj.found,
+      modo: byCnpj.modo,
+      record: byCnpj.record,
+      matches: byCnpj.matches ?? (byCnpj.record ? [byCnpj.record] : []),
+      truncated: byCnpj.truncated,
+    };
+  }
+
+  const pattern = `%${escapeLike(q)}%`;
+  const limit = 40;
+  const rows = await sql<LinkedEmpresa>(
+    `select ${CDEMP_SELECT}
+     from public.cdemp e
+     where e.is_deleted = 'f'
+       and e.nome_fantasia ilike $1 escape '\\'
+     order by e.nome_fantasia nulls last, e.razao_social, e.id
+     limit $2`,
+    [pattern, limit + 1],
   );
-  if (globalId[0]?.id) {
-    const global = await getEmpresaById(globalId[0].id);
-    if (global) {
-      return { found: true, modo: "alteracao", record: global };
-    }
+  const truncated = rows.length > limit;
+  const matches = truncated ? rows.slice(0, limit) : rows;
+  if (matches.length === 0) {
+    return { found: false, modo: "inclusao", matches: [] };
   }
-  return { found: false, modo: "inclusao" };
+  if (matches.length === 1) {
+    return {
+      found: true,
+      modo: "alteracao",
+      record: matches[0],
+      matches,
+    };
+  }
+  return { found: true, modo: "lista", matches, truncated };
 }
 
 export async function countLinkedEmpresas(

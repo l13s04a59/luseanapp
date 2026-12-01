@@ -79,20 +79,20 @@ export function PortalEmpresaFields({
   return (
     <div className="portal-form-grid">
       <label className="portal-login-field portal-span-2">
+        <span>Nome fantasia</span>
+        <input
+          value={value.nome_fantasia}
+          onChange={(e) => set("nome_fantasia", e.target.value)}
+          maxLength={200}
+          disabled={disabled}
+        />
+      </label>
+      <label className="portal-login-field portal-span-2">
         <span>Razão social *</span>
         <input
           required
           value={value.razao_social}
           onChange={(e) => set("razao_social", e.target.value)}
-          maxLength={200}
-          disabled={disabled}
-        />
-      </label>
-      <label className="portal-login-field">
-        <span>Nome fantasia</span>
-        <input
-          value={value.nome_fantasia}
-          onChange={(e) => set("nome_fantasia", e.target.value)}
           maxLength={200}
           disabled={disabled}
         />
@@ -105,7 +105,11 @@ export function PortalEmpresaFields({
           onChange={(e) => set("cnpj", e.target.value)}
           inputMode="numeric"
           disabled={disabled || cnpjReadOnly}
+          aria-describedby="cnpj-hint"
         />
+        <span id="cnpj-hint" className="portal-field-hint">
+          14 dígitos com dígito verificador válido
+        </span>
       </label>
       <label className="portal-login-field">
         <span>Segmento</span>

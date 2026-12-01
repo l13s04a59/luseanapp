@@ -149,7 +149,11 @@ export function PortalPessoaFields({
           onChange={(e) => set("cpf", e.target.value)}
           inputMode="numeric"
           disabled={disabled}
+          aria-describedby="cpf-hint"
         />
+        <span id="cpf-hint" className="portal-field-hint">
+          11 dígitos com dígito verificador válido
+        </span>
       </label>
       <label className="portal-login-field">
         <span>Nascimento</span>

@@ -1,3 +1,4 @@
+import { isValidCpf, requireValidCpf } from "./br-docs";
 import { sql } from "./db";
 import { PORTAL_SCHEMA_IDS, type PortalSchemaId } from "./portal-schemas";
 import { digitsOnly, escapeLike, trunc } from "./text";
@@ -97,7 +98,16 @@ function normalizeRedsoc(value: string | null | undefined): unknown | null {
 
 function mapInput(input: CdpesInput) {
   const cpfRaw = digitsOnly(input.cpf);
-  const cpf = cpfRaw && cpfRaw.length === 11 ? cpfRaw : null;
+  let cpf: string | null = null;
+  if (cpfRaw) {
+    if (cpfRaw.length !== 11) {
+      throw new Error("CPF deve ter 11 dígitos.");
+    }
+    if (!isValidCpf(cpfRaw)) {
+      throw new Error("CPF inválido — dígito verificador não confere.");
+    }
+    cpf = cpfRaw;
+  }
   const nome = trunc(input.nome, 40);
   if (!nome && !cpf) {
     throw new Error("Informe ao menos nome ou CPF.");
@@ -321,46 +331,37 @@ export async function countLinkedPessoas(schema: string): Promise<number | null>
 }
 
 /**
- * LuseFin person lookup: CPF exact or nome softseek.
+ * Person lookup for any portal schema: CPF exact or nome softseek (ILIKE).
+ * Softseek searches shared public.cdpes to avoid duplicate cadastros.
  * Returns full public.cdpes fields.
  */
-export async function lookupPessoaLusefin(input: {
-  by: "cpf" | "nome";
-  q: string;
-}): Promise<{
+export async function lookupPessoa(
+  schema: string,
+  input: {
+    by: "cpf" | "nome";
+    q: string;
+  },
+): Promise<{
   found: boolean;
   modo: "inclusao" | "alteracao" | "lista";
   matches: PessoaLookupMatch[];
   truncated?: boolean;
 }> {
+  assertSchema(schema);
   const q = String(input.q ?? "").trim();
   if (!q) throw new Error("Informe CPF ou nome para buscar.");
 
   if (input.by === "cpf") {
-    const cpf = digitsOnly(q);
-    if (!cpf || cpf.length !== 11) {
-      throw new Error("CPF deve ter 11 dígitos.");
-    }
+    const cpf = requireValidCpf(q);
     const rows = await sql<PessoaLookupMatch>(
       `select ${CDPES_SELECT}
        from public.cdpes c
-       join lusefin.pessoa p on p.cdpes_id = c.id and p.is_deleted = 'f'
        where c.is_deleted = 'f' and c.cpf = $1
        limit 1`,
       [cpf],
     );
     if (rows[0]) {
       return { found: true, modo: "alteracao", matches: rows };
-    }
-    const global = await sql<PessoaLookupMatch>(
-      `select ${CDPES_SELECT}
-       from public.cdpes c
-       where c.is_deleted = 'f' and c.cpf = $1
-       limit 1`,
-      [cpf],
-    );
-    if (global[0]) {
-      return { found: true, modo: "alteracao", matches: global };
     }
     return { found: false, modo: "inclusao", matches: [] };
   }
@@ -370,7 +371,6 @@ export async function lookupPessoaLusefin(input: {
   const rows = await sql<PessoaLookupMatch>(
     `select ${CDPES_SELECT}
      from public.cdpes c
-     join lusefin.pessoa p on p.cdpes_id = c.id and p.is_deleted = 'f'
      where c.is_deleted = 'f'
        and c.nome ilike $1 escape '\\'
      order by c.nome nulls last, c.id
@@ -386,6 +386,19 @@ export async function lookupPessoaLusefin(input: {
     return { found: true, modo: "alteracao", matches };
   }
   return { found: true, modo: "lista", matches, truncated };
+}
+
+/** @deprecated Use lookupPessoa — kept as alias for LuseFin call sites. */
+export async function lookupPessoaLusefin(input: {
+  by: "cpf" | "nome";
+  q: string;
+}): Promise<{
+  found: boolean;
+  modo: "inclusao" | "alteracao" | "lista";
+  matches: PessoaLookupMatch[];
+  truncated?: boolean;
+}> {
+  return lookupPessoa("lusefin", input);
 }
 
 export async function getPessoaLusefinById(
