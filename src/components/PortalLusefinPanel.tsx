@@ -11,6 +11,11 @@ import {
   PortalPessoaFields,
   type PessoaFormState,
 } from "./PortalPessoaFields";
+import {
+  SoftSeekCombo,
+  softSeekKeyDown,
+  type SoftSeekOption,
+} from "./SoftSeekCombo";
 
 type Tab = "cotas" | "sorteios" | "pessoas";
 type Modo = "idle" | "inclusao" | "alteracao" | "lista";
@@ -78,10 +83,12 @@ export function PortalLusefinPanel() {
   const [sExcluir, setSExcluir] = useState(false);
 
   // —— Pessoas ——
-  const [pBy, setPBy] = useState<"cpf" | "nome">("cpf");
+  const [pBy, setPBy] = useState<"cpf" | "nome">("nome");
   const [pQ, setPQ] = useState("");
   const [pModo, setPModo] = useState<Modo>("idle");
   const [pMatches, setPMatches] = useState<PessoaLookupMatch[]>([]);
+  const [pTruncated, setPTruncated] = useState(false);
+  const [pActive, setPActive] = useState(0);
   const [pCdpesId, setPCdpesId] = useState<number | null>(null);
   const [pForm, setPForm] = useState<PessoaFormState>(emptyPessoaForm);
   const [pExcluir, setPExcluir] = useState(false);
@@ -137,6 +144,8 @@ export function PortalLusefinPanel() {
     setPQ("");
     setPModo("idle");
     setPMatches([]);
+    setPTruncated(false);
+    setPActive(0);
     setPCdpesId(null);
     setPForm(emptyPessoaForm());
     setPExcluir(false);
@@ -148,8 +157,22 @@ export function PortalLusefinPanel() {
     setPForm(pessoaFormFromRecord(m));
     setPModo("alteracao");
     setPMatches([]);
+    setPTruncated(false);
     setPExcluir(false);
+    setPQ(m.nome ?? m.cpf ?? pQ);
   }
+
+  const pOptions: SoftSeekOption[] = pMatches.map((m) => ({
+    id: m.cdpes_id,
+    label: m.nome || "(sem nome)",
+    detail: [
+      m.cpf ? `CPF ${m.cpf}` : null,
+      `#${m.cdpes_id}`,
+      m.endcid ? `${m.endcid}/${m.enduf ?? ""}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  }));
 
   async function buscarCota(e: FormEvent) {
     e.preventDefault();
@@ -353,14 +376,16 @@ export function PortalLusefinPanel() {
       };
       if (!res.ok || !data.ok) throw new Error(data.error || "Falha no lookup.");
       const matches = data.matches ?? [];
+      setPTruncated(Boolean(data.truncated));
+      setPActive(0);
       if (data.modo === "lista") {
         setPModo("lista");
         setPMatches(matches);
         setPCdpesId(null);
         setOkMsg(
           data.truncated
-            ? "Muitos resultados — refine o nome ou escolha na lista."
-            : "Selecione um registro na lista.",
+            ? "Muitos resultados — refine o nome ou escolha no combo (↑↓ Enter)."
+            : "Escolha no combo (↑↓) e confirme com Enter.",
         );
       } else if (data.modo === "alteracao" && matches[0]) {
         fillPessoa(matches[0]);
@@ -682,17 +707,42 @@ export function PortalLusefinPanel() {
               Buscar por
               <select
                 value={pBy}
-                onChange={(e) => setPBy(e.target.value as "cpf" | "nome")}
+                onChange={(e) => {
+                  setPBy(e.target.value as "cpf" | "nome");
+                  setPMatches([]);
+                  setPModo("idle");
+                }}
               >
-                <option value="cpf">CPF</option>
                 <option value="nome">Nome (softseek)</option>
+                <option value="cpf">CPF</option>
               </select>
             </label>
             <label>
               {pBy === "cpf" ? "CPF" : "Nome"}
               <input
                 value={pQ}
-                onChange={(e) => setPQ(e.target.value)}
+                onChange={(e) => {
+                  setPQ(e.target.value);
+                  if (pModo === "lista") setPModo("idle");
+                }}
+                onKeyDown={(ev) =>
+                  softSeekKeyDown(ev, {
+                    open: pModo === "lista",
+                    options: pOptions,
+                    activeIndex: pActive,
+                    onActiveIndexChange: setPActive,
+                    onSelect: (_opt, index) => {
+                      const m = pMatches[index];
+                      if (!m) return;
+                      fillPessoa(m);
+                      setOkMsg("Registro selecionado — modo Alteração.");
+                    },
+                    onClose: () => {
+                      setPMatches([]);
+                      setPModo("idle");
+                    },
+                  })
+                }
                 required
               />
             </label>
@@ -701,29 +751,23 @@ export function PortalLusefinPanel() {
             </button>
           </form>
 
-          {pModo === "lista" ? (
-            <ul className="portal-table-list">
-              {pMatches.map((m) => (
-                <li key={m.cdpes_id}>
-                  <span>
-                    {m.nome ?? "—"} {m.cpf ? <code>{m.cpf}</code> : null} · id{" "}
-                    {m.cdpes_id}
-                  </span>
-                  <button
-                    type="button"
-                    className="portal-linkish"
-                    disabled={busy}
-                    onClick={() => {
-                      fillPessoa(m);
-                      setOkMsg("Registro selecionado — modo Alteração.");
-                    }}
-                  >
-                    Selecionar
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          <SoftSeekCombo
+            open={pModo === "lista"}
+            options={pOptions}
+            activeIndex={pActive}
+            onActiveIndexChange={setPActive}
+            truncated={pTruncated}
+            onSelect={(_opt, index) => {
+              const m = pMatches[index];
+              if (!m) return;
+              fillPessoa(m);
+              setOkMsg("Registro selecionado — modo Alteração.");
+            }}
+            onClose={() => {
+              setPMatches([]);
+              setPModo("idle");
+            }}
+          />
 
           {pModo === "inclusao" || pModo === "alteracao" ? (
             <form className="portal-manut-body" onSubmit={gravarPessoa}>

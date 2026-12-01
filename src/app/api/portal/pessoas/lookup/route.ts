@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { readJsonBodyLimited } from "@/lib/cursor-api-auth";
 import { withPortalSchema } from "@/lib/db";
-import { requireLusefinSession } from "@/lib/lusefin-api";
-import { lookupPessoaLusefin } from "@/lib/pessoa";
+import { lookupPessoa } from "@/lib/pessoa";
 import { requirePortalApiSession } from "@/lib/portal-api-auth";
 
 export const runtime = "nodejs";
@@ -10,10 +9,7 @@ export const runtime = "nodejs";
 const MAX_BODY = 16 * 1024;
 
 export async function POST(request: Request) {
-  const auth = requireLusefinSession(
-    await requirePortalApiSession(request),
-    "Lookup de pessoas",
-  );
+  const auth = await requirePortalApiSession(request);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
@@ -33,8 +29,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await withPortalSchema("lusefin", () =>
-      lookupPessoaLusefin({ by, q: parsed.body.q ?? "" }),
+    const result = await withPortalSchema(auth.schema, () =>
+      lookupPessoa(auth.schema, { by, q: parsed.body.q ?? "" }),
     );
     return NextResponse.json(
       { ok: true, ...result },

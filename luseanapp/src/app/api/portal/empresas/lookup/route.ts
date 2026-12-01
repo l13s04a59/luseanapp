@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { readJsonBodyLimited } from "@/lib/cursor-api-auth";
 import { withPortalSchema } from "@/lib/db";
-import { lookupEmpresaByCnpj } from "@/lib/empresa";
+import { lookupEmpresa } from "@/lib/empresa";
 import { requirePortalApiSession } from "@/lib/portal-api-auth";
 
 export const runtime = "nodejs";
@@ -14,12 +14,30 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const parsed = await readJsonBodyLimited<{ cnpj?: string }>(request, MAX_BODY);
+  const parsed = await readJsonBodyLimited<{
+    by?: "cnpj" | "nome_fantasia";
+    q?: string;
+    /** @deprecated Prefer by=cnpj + q */
+    cnpj?: string;
+  }>(request, MAX_BODY);
   if (!parsed.ok) return parsed.response;
+
+  let by = parsed.body.by;
+  let q = parsed.body.q ?? "";
+  if (!by && parsed.body.cnpj) {
+    by = "cnpj";
+    q = parsed.body.cnpj;
+  }
+  if (by !== "cnpj" && by !== "nome_fantasia") {
+    return NextResponse.json(
+      { error: "by deve ser 'cnpj' ou 'nome_fantasia'." },
+      { status: 400 },
+    );
+  }
 
   try {
     const result = await withPortalSchema(auth.schema, () =>
-      lookupEmpresaByCnpj(auth.schema, parsed.body.cnpj ?? ""),
+      lookupEmpresa(auth.schema, { by, q }),
     );
     return NextResponse.json(
       { ok: true, ...result },
