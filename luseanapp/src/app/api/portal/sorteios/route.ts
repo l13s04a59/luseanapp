@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { readJsonBodyLimited } from "@/lib/cursor-api-auth";
 import { withPortalSchema } from "@/lib/db";
+import { requireLusefinSession } from "@/lib/lusefin-api";
 import { requirePortalApiSession } from "@/lib/portal-api-auth";
 import {
   listSorteios,
@@ -13,22 +14,11 @@ export const runtime = "nodejs";
 
 const MAX_BODY = 64 * 1024;
 
-function requireLusefin(
-  auth: Awaited<ReturnType<typeof requirePortalApiSession>>,
-) {
-  if (!auth.ok) return auth;
-  if (auth.schema !== "lusefin") {
-    return {
-      ok: false as const,
-      status: 403,
-      error: "Sorteios disponíveis apenas no ambiente LUSEAN FINANÇAS.",
-    };
-  }
-  return auth;
-}
-
 export async function GET(request: Request) {
-  const auth = requireLusefin(await requirePortalApiSession(request));
+  const auth = requireLusefinSession(
+    await requirePortalApiSession(request),
+    "Sorteios",
+  );
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
@@ -47,13 +37,17 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = requireLusefin(await requirePortalApiSession(request));
+  const auth = requireLusefinSession(
+    await requirePortalApiSession(request),
+    "Sorteios",
+  );
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
   const parsed = await readJsonBodyLimited<{
     action?: string;
+    excluir?: boolean;
     concurso?: number;
     data?: string;
     premios?: SorteioPremioInput[];
@@ -63,7 +57,9 @@ export async function POST(request: Request) {
   try {
     return await withPortalSchema("lusefin", async () => {
       const body = parsed.body;
-      if (body.action === "delete") {
+      const action = body.action === "delete" || body.excluir ? "delete" : "save";
+
+      if (action === "delete") {
         const concurso = Number(body.concurso);
         if (!Number.isFinite(concurso) || concurso <= 0) {
           return NextResponse.json(
@@ -87,7 +83,11 @@ export async function POST(request: Request) {
         premios: body.premios ?? [],
         createdBy: auth.session.login,
       });
-      return NextResponse.json({ ok: true, sorteios: rows });
+      return NextResponse.json({
+        ok: true,
+        sorteios: rows,
+        modo: "alteracao",
+      });
     });
   } catch (error) {
     const message =

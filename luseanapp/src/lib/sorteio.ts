@@ -64,6 +64,36 @@ function normalizePremio(p: SorteioPremioInput) {
   };
 }
 
+export async function lookupSorteioConcurso(
+  concursoRaw: unknown,
+): Promise<{
+  found: boolean;
+  modo: "inclusao" | "alteracao";
+  concurso: number;
+  data?: string;
+  premios?: SorteioRow[];
+}> {
+  const concurso = toPositiveInt(concursoRaw, "CONCURSO");
+  const rows = await sql<SorteioRow>(
+    `select id, data::text as data, concurso, ordempr, premio,
+            grupo1, grupo2, grupo3, grupo4, grupo5
+     from lusefin.sorteio
+     where concurso = $1 and is_deleted = 'f'
+     order by ordempr`,
+    [concurso],
+  );
+  if (rows.length === 0) {
+    return { found: false, modo: "inclusao", concurso };
+  }
+  return {
+    found: true,
+    modo: "alteracao",
+    concurso,
+    data: rows[0]?.data,
+    premios: rows,
+  };
+}
+
 /**
  * Upsert all 5 prize rows for a concurso (ordempr 1..5).
  * Soft-deletes any existing active rows for that concurso first, then inserts.

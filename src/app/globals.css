@@ -808,6 +808,45 @@ a {
   padding: 0.2rem;
 }
 
+.portal-manut {
+  margin-top: 0.35rem;
+}
+
+.portal-manut-body {
+  margin-top: 0.75rem;
+}
+
+.portal-manut-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+}
+
+.portal-btn-secondary {
+  background: transparent !important;
+  color: var(--ink) !important;
+  border: 1px solid rgba(12, 28, 36, 0.22) !important;
+}
+
+.portal-excluir {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.portal-form-grid select {
+  width: 100%;
+  font: inherit;
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.45rem;
+  border: 1px solid rgba(12, 28, 36, 0.18);
+  background: #fff;
+}
+
 @media (max-width: 640px) {
   .portal-form-grid {
     grid-template-columns: 1fr;
