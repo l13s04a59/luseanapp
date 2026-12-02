@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type { CdpesInput } from "@/lib/pessoa";
 
 export type PessoaFormState = {
@@ -20,6 +21,7 @@ export type PessoaFormState = {
   redsoc: string;
   sexo: string;
   escolar: string;
+  estciv: string;
   ocupacao: string;
 };
 
@@ -41,6 +43,7 @@ export const emptyPessoaForm = (): PessoaFormState => ({
   redsoc: "",
   sexo: "",
   escolar: "",
+  estciv: "",
   ocupacao: "",
 });
 
@@ -62,6 +65,7 @@ export function pessoaFormFromRecord(r: {
   redsoc?: unknown;
   sexo?: string | null;
   escolar?: number | null;
+  estciv?: number | null;
   ocupacao?: string | null;
 }): PessoaFormState {
   return {
@@ -87,6 +91,7 @@ export function pessoaFormFromRecord(r: {
           : JSON.stringify(r.redsoc),
     sexo: r.sexo ?? "",
     escolar: r.escolar != null ? String(r.escolar) : "",
+    estciv: r.estciv != null ? String(r.estciv) : "",
     ocupacao: r.ocupacao ?? "",
   };
 }
@@ -110,14 +115,55 @@ export function pessoaFormToInput(f: PessoaFormState): CdpesInput {
     redsoc: f.redsoc || null,
     sexo: f.sexo || null,
     escolar: f.escolar || null,
+    estciv: f.estciv || null,
     ocupacao: f.ocupacao,
   };
+}
+
+export type EscolarOption = { id: number; escol: string };
+export type EstcivOption = { id: number; eciv: string };
+
+/** Optional lookup combos (tbescol / tbestciv). Failures leave the list empty — fields stay optional. */
+export function usePessoaLookups(): {
+  escolarOptions: EscolarOption[];
+  estcivOptions: EstcivOption[];
+} {
+  const [escolarOptions, setEscolarOptions] = useState<EscolarOption[]>([]);
+  const [estcivOptions, setEstcivOptions] = useState<EstcivOption[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load<T>(url: string): Promise<T[]> {
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        const data = (await res.json()) as { ok?: boolean; items?: T[] };
+        return res.ok && data.ok ? (data.items ?? []) : [];
+      } catch {
+        return [];
+      }
+    }
+    void (async () => {
+      const [esc, eciv] = await Promise.all([
+        load<EscolarOption>("/api/portal/lookups/escolar"),
+        load<EstcivOption>("/api/portal/lookups/estciv"),
+      ]);
+      if (cancelled) return;
+      setEscolarOptions(esc);
+      setEstcivOptions(eciv);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return { escolarOptions, estcivOptions };
 }
 
 type Props = {
   value: PessoaFormState;
   onChange: (next: PessoaFormState) => void;
-  escolarOptions: { id: number; escol: string }[];
+  escolarOptions: EscolarOption[];
+  estcivOptions?: EstcivOption[];
   disabled?: boolean;
 };
 
@@ -125,6 +171,7 @@ export function PortalPessoaFields({
   value,
   onChange,
   escolarOptions,
+  estcivOptions = [],
   disabled,
 }: Props) {
   function set<K extends keyof PessoaFormState>(key: K, v: PessoaFormState[K]) {
@@ -286,14 +333,29 @@ export function PortalPessoaFields({
           disabled={disabled}
         />
       </label>
-      <label className="portal-login-field portal-span-2">
+      <label className="portal-login-field">
+        <span>Estado civil</span>
+        <select
+          value={value.estciv}
+          onChange={(e) => set("estciv", e.target.value)}
+          disabled={disabled}
+        >
+          <option value="">(não informado)</option>
+          {estcivOptions.map((o) => (
+            <option key={o.id} value={String(o.id)}>
+              {o.eciv}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="portal-login-field">
         <span>Escolaridade</span>
         <select
           value={value.escolar}
           onChange={(e) => set("escolar", e.target.value)}
           disabled={disabled}
         >
-          <option value="">—</option>
+          <option value="">(não informado)</option>
           {escolarOptions.map((o) => (
             <option key={o.id} value={String(o.id)}>
               {o.escol}

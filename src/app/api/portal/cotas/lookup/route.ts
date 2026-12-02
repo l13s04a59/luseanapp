@@ -19,6 +19,8 @@ export async function POST(request: Request) {
   }
 
   const parsed = await readJsonBodyLimited<{
+    tipocad?: unknown;
+    cdcad_id?: unknown;
     grupo?: unknown;
     cota?: unknown;
   }>(request, MAX_BODY);
@@ -26,7 +28,12 @@ export async function POST(request: Request) {
 
   try {
     const result = await withPortalSchema("lusefin", () =>
-      lookupCota(parsed.body.grupo, parsed.body.cota),
+      lookupCota({
+        tipocad: parsed.body.tipocad,
+        cdcadId: parsed.body.cdcad_id,
+        grupo: parsed.body.grupo,
+        cota: parsed.body.cota,
+      }),
     );
     return NextResponse.json(
       { ok: true, ...result },

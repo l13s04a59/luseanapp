@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { readJsonBodyLimited } from "@/lib/cursor-api-auth";
 import { withPortalSchema } from "@/lib/db";
+import { LUSEFIN_NO_LINK_MESSAGE } from "@/lib/lusefin-api";
 import { requirePortalApiSession } from "@/lib/portal-api-auth";
 import {
-  getPessoaLusefinById,
+  getPessoaById,
   listLinkedPessoas,
   savePessoaById,
   softDeletePessoaLink,
@@ -19,6 +20,13 @@ export async function GET(request: Request) {
   const auth = await requirePortalApiSession(request);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
+  if (auth.schema === "lusefin") {
+    return NextResponse.json(
+      { error: LUSEFIN_NO_LINK_MESSAGE },
+      { status: 403 },
+    );
   }
 
   try {
@@ -40,6 +48,13 @@ export async function POST(request: Request) {
   const auth = await requirePortalApiSession(request);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
+  if (auth.schema === "lusefin") {
+    return NextResponse.json(
+      { error: LUSEFIN_NO_LINK_MESSAGE },
+      { status: 403 },
+    );
   }
 
   const parsed = await readJsonBodyLimited<
@@ -96,6 +111,7 @@ export async function POST(request: Request) {
         redsoc: body.redsoc,
         sexo: body.sexo,
         escolar: body.escolar,
+        estciv: body.estciv,
         ocupacao: body.ocupacao,
       };
 
@@ -121,7 +137,7 @@ export async function POST(request: Request) {
         fields,
         auth.session.login,
       );
-      const pessoa = await getPessoaLusefinById(result.cdpesId);
+      const pessoa = await getPessoaById(result.cdpesId);
 
       return NextResponse.json({
         ok: true,

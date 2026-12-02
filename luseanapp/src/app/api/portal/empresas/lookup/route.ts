@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   }
 
   const parsed = await readJsonBodyLimited<{
-    by?: "cnpj" | "nome_fantasia";
+    by?: "cnpj" | "nome_fantasia" | "nome";
     q?: string;
     /** @deprecated Prefer by=cnpj + q */
     cnpj?: string;
@@ -28,9 +28,9 @@ export async function POST(request: Request) {
     by = "cnpj";
     q = parsed.body.cnpj;
   }
-  if (by !== "cnpj" && by !== "nome_fantasia") {
+  if (by !== "cnpj" && by !== "nome_fantasia" && by !== "nome") {
     return NextResponse.json(
-      { error: "by deve ser 'cnpj' ou 'nome_fantasia'." },
+      { error: "by deve ser 'cnpj' ou 'nome'." },
       { status: 400 },
     );
   }

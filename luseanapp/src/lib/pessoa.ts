@@ -22,6 +22,7 @@ export type CdpesInput = {
   redsoc?: string | null;
   sexo?: string | null;
   escolar?: number | string | null;
+  estciv?: number | string | null;
   ocupacao?: string | null;
 };
 
@@ -44,6 +45,7 @@ export type LinkedPessoa = {
   redsoc: unknown;
   sexo: string | null;
   escolar: number | null;
+  estciv: number | null;
   ocupacao: string | null;
 };
 
@@ -52,12 +54,22 @@ export type PessoaLookupMatch = LinkedPessoa;
 const CDPES_SELECT = `
   c.id as cdpes_id, c.cpf, c.nome, c.dtnasc::text as dtnasc,
   c.pai, c.mae, c.endlogr, c.endnum, c.endcompl, c.endbai, c.endcid, c.enduf,
-  c.email, c.celular, c.fone2, c.redsoc, c.sexo, c.escolar, c.ocupacao
+  c.email, c.celular, c.fone2, c.redsoc, c.sexo, c.escolar, c.estciv, c.ocupacao
 `;
 
 function assertSchema(schema: string): asserts schema is PortalSchemaId {
   if (!(PORTAL_SCHEMA_IDS as readonly string[]).includes(schema)) {
     throw new Error(`schema inválido: ${schema}`);
+  }
+}
+
+/** Schemas that keep a `{schema}.pessoa` link table (lusefin links through cotas instead). */
+type LinkSchemaId = Exclude<PortalSchemaId, "lusefin">;
+
+function assertLinkSchema(schema: string): asserts schema is LinkSchemaId {
+  assertSchema(schema);
+  if (schema === "lusefin") {
+    throw new Error("LuseFin não usa vínculo de pessoa — o vínculo é a cota.");
   }
 }
 
@@ -73,6 +85,10 @@ function normalizeEscolar(value: number | string | null | undefined): number | n
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0) return null;
   return n;
+}
+
+function normalizeEstciv(value: number | string | null | undefined): number | null {
+  return normalizeEscolar(value);
 }
 
 function normalizeDate(value: string | null | undefined): string | null {
@@ -130,12 +146,13 @@ function mapInput(input: CdpesInput) {
     redsoc: normalizeRedsoc(input.redsoc ?? null),
     sexo: normalizeSexo(input.sexo ?? null),
     escolar: normalizeEscolar(input.escolar ?? null),
+    estciv: normalizeEstciv(input.estciv ?? null),
     ocupacao: trunc(input.ocupacao, 20),
   };
 }
 
 async function ensurePessoaLink(
-  schema: PortalSchemaId,
+  schema: LinkSchemaId,
   cdpesId: number,
   createdBy: string | null,
 ): Promise<boolean> {
@@ -165,8 +182,19 @@ async function ensurePessoaLink(
   return false;
 }
 
-async function updateCdpesFull(cdpesId: number, m: ReturnType<typeof mapInput>) {
-  await sql(
+function friendlyCdpesError(error: unknown): never {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/cdpes_cpf_active_uidx/.test(message)) {
+    throw new Error("CPF já cadastrado para outra pessoa.");
+  }
+  throw error;
+}
+
+async function updateCdpesFull(
+  cdpesId: number,
+  m: ReturnType<typeof mapInput>,
+): Promise<boolean> {
+  const rows = await sql<{ id: number }>(
     `update public.cdpes set
        cpf = coalesce($2, cpf),
        nome = coalesce($3, nome),
@@ -184,9 +212,11 @@ async function updateCdpesFull(cdpesId: number, m: ReturnType<typeof mapInput>) 
        fone2 = coalesce($15, fone2),
        redsoc = coalesce($16::jsonb, redsoc),
        sexo = coalesce($17, sexo),
-       escolar = coalesce($18, escolar),
-       ocupacao = coalesce($19, ocupacao)
-     where id = $1 and is_deleted = 'f'`,
+       escolar = $18,
+       estciv = $19,
+       ocupacao = coalesce($20, ocupacao)
+     where id = $1 and is_deleted = 'f'
+     returning id`,
     [
       cdpesId,
       m.cpf,
@@ -206,77 +236,107 @@ async function updateCdpesFull(cdpesId: number, m: ReturnType<typeof mapInput>) 
       m.redsoc === null ? null : JSON.stringify(m.redsoc),
       m.sexo,
       m.escolar,
+      m.estciv,
       m.ocupacao,
     ],
   );
+  return rows.length > 0;
 }
 
 /**
  * Upsert public.cdpes by CPF when present; otherwise insert a new row.
- * Then ensure an active link row in `{schema}.pessoa`.
- * Never soft-deletes public.cdpes.
+ * Never soft-deletes public.cdpes and never touches schema link tables.
+ */
+export async function upsertCdpes(input: CdpesInput): Promise<{ cdpesId: number }> {
+  const m = mapInput(input);
+  try {
+    let cdpesId: number | undefined;
+
+    if (m.cpf) {
+      const existing = await sql<{ id: number }>(
+        `select id from public.cdpes
+         where cpf = $1 and is_deleted = 'f'
+         limit 1`,
+        [m.cpf],
+      );
+      if (existing[0]?.id) {
+        cdpesId = existing[0].id;
+        await updateCdpesFull(cdpesId, m);
+      }
+    }
+
+    if (cdpesId === undefined) {
+      const inserted = await sql<{ id: number }>(
+        `insert into public.cdpes (
+           cpf, nome, dtnasc, pai, mae, endlogr, endnum, endcompl, endbai, endcid, enduf,
+           email, celular, fone2, redsoc, sexo, escolar, estciv, ocupacao
+         ) values (
+           $1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19
+         )
+         returning id`,
+        [
+          m.cpf,
+          m.nome,
+          m.dtnasc,
+          m.pai,
+          m.mae,
+          m.endlogr,
+          m.endnum,
+          m.endcompl,
+          m.endbai,
+          m.endcid,
+          m.enduf,
+          m.email,
+          m.celular,
+          m.fone2,
+          m.redsoc === null ? null : JSON.stringify(m.redsoc),
+          m.sexo,
+          m.escolar,
+          m.estciv,
+          m.ocupacao,
+        ],
+      );
+      cdpesId = inserted[0]?.id;
+    }
+
+    if (!cdpesId) {
+      throw new Error("Falha ao gravar public.cdpes");
+    }
+    return { cdpesId };
+  } catch (error) {
+    return friendlyCdpesError(error);
+  }
+}
+
+/** Update an existing active public.cdpes by id (fields not in the form can be cleared only for escolar/estciv). */
+export async function saveCdpesById(
+  cdpesId: number,
+  input: CdpesInput,
+): Promise<PessoaLookupMatch> {
+  const m = mapInput(input);
+  try {
+    const updated = await updateCdpesFull(cdpesId, m);
+    if (!updated) throw new Error("Pessoa não encontrada.");
+  } catch (error) {
+    return friendlyCdpesError(error);
+  }
+  const row = await getPessoaById(cdpesId);
+  if (!row) throw new Error("Pessoa não encontrada após gravar.");
+  return row;
+}
+
+/**
+ * Upsert public.cdpes, then ensure an active link row in `{schema}.pessoa`
+ * (sfragaadv / casarotaria only).
  */
 export async function upsertCdpesAndLink(
   schema: string,
   input: CdpesInput,
   createdBy?: string | null,
 ): Promise<{ cdpesId: number; linked: boolean }> {
-  assertSchema(schema);
-  const m = mapInput(input);
+  assertLinkSchema(schema);
   const by = trunc(createdBy, 80);
-
-  let cdpesId: number | undefined;
-
-  if (m.cpf) {
-    const existing = await sql<{ id: number }>(
-      `select id from public.cdpes
-       where cpf = $1 and is_deleted = 'f'
-       limit 1`,
-      [m.cpf],
-    );
-    if (existing[0]?.id) {
-      cdpesId = existing[0].id;
-      await updateCdpesFull(cdpesId, m);
-    }
-  }
-
-  if (cdpesId === undefined) {
-    const inserted = await sql<{ id: number }>(
-      `insert into public.cdpes (
-         cpf, nome, dtnasc, pai, mae, endlogr, endnum, endcompl, endbai, endcid, enduf,
-         email, celular, fone2, redsoc, sexo, escolar, ocupacao
-       ) values (
-         $1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18
-       )
-       returning id`,
-      [
-        m.cpf,
-        m.nome,
-        m.dtnasc,
-        m.pai,
-        m.mae,
-        m.endlogr,
-        m.endnum,
-        m.endcompl,
-        m.endbai,
-        m.endcid,
-        m.enduf,
-        m.email,
-        m.celular,
-        m.fone2,
-        m.redsoc === null ? null : JSON.stringify(m.redsoc),
-        m.sexo,
-        m.escolar,
-        m.ocupacao,
-      ],
-    );
-    cdpesId = inserted[0]?.id;
-  }
-
-  if (!cdpesId) {
-    throw new Error("Falha ao gravar public.cdpes");
-  }
-
+  const { cdpesId } = await upsertCdpes(input);
   const linked = await ensurePessoaLink(schema, cdpesId, by);
   return { cdpesId, linked };
 }
@@ -286,7 +346,7 @@ export async function listLinkedPessoas(
   schema: string,
   limit = 50,
 ): Promise<LinkedPessoa[]> {
-  assertSchema(schema);
+  assertLinkSchema(schema);
   const linkTable = `${schema}.pessoa`;
   return sql<LinkedPessoa>(
     `select ${CDPES_SELECT}
@@ -304,7 +364,7 @@ export async function softDeletePessoaLink(
   schema: string,
   cdpesId: number,
 ): Promise<boolean> {
-  assertSchema(schema);
+  assertLinkSchema(schema);
   const rows = await sql<{ cdpes_id: number }>(
     `update ${schema}.pessoa
      set is_deleted = 't'
@@ -316,7 +376,7 @@ export async function softDeletePessoaLink(
 }
 
 export async function countLinkedPessoas(schema: string): Promise<number | null> {
-  assertSchema(schema);
+  assertLinkSchema(schema);
   try {
     const rows = await sql<{ count: string | number }>(
       `select count(*)::int as count
@@ -388,20 +448,7 @@ export async function lookupPessoa(
   return { found: true, modo: "lista", matches, truncated };
 }
 
-/** @deprecated Use lookupPessoa — kept as alias for LuseFin call sites. */
-export async function lookupPessoaLusefin(input: {
-  by: "cpf" | "nome";
-  q: string;
-}): Promise<{
-  found: boolean;
-  modo: "inclusao" | "alteracao" | "lista";
-  matches: PessoaLookupMatch[];
-  truncated?: boolean;
-}> {
-  return lookupPessoa("lusefin", input);
-}
-
-export async function getPessoaLusefinById(
+export async function getPessoaById(
   cdpesId: number,
 ): Promise<PessoaLookupMatch | null> {
   const rows = await sql<PessoaLookupMatch>(
@@ -421,23 +468,11 @@ export async function savePessoaById(
   input: CdpesInput,
   createdBy?: string | null,
 ): Promise<PessoaLookupMatch> {
-  assertSchema(schema);
-  const m = mapInput(input);
+  assertLinkSchema(schema);
   const by = trunc(createdBy, 80);
-  await updateCdpesFull(cdpesId, m);
+  const row = await saveCdpesById(cdpesId, input);
   await ensurePessoaLink(schema, cdpesId, by);
-  const row = await getPessoaLusefinById(cdpesId);
-  if (!row) throw new Error("Pessoa não encontrada após gravar.");
   return row;
-}
-
-/** @deprecated prefer savePessoaById */
-export async function savePessoaLusefinById(
-  cdpesId: number,
-  input: CdpesInput,
-  createdBy?: string | null,
-): Promise<PessoaLookupMatch> {
-  return savePessoaById("lusefin", cdpesId, input, createdBy);
 }
 
 export async function listEscolaridades(): Promise<
@@ -445,6 +480,14 @@ export async function listEscolaridades(): Promise<
 > {
   return sql<{ id: number; escol: string }>(
     `select id, escol from public.tbescol
+     where is_deleted = 'f'
+     order by id`,
+  );
+}
+
+export async function listEstadosCivis(): Promise<{ id: number; eciv: string }[]> {
+  return sql<{ id: number; eciv: string }>(
+    `select id, eciv from public.tbestciv
      where is_deleted = 'f'
      order by id`,
   );

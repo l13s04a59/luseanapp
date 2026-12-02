@@ -60,8 +60,18 @@ function assertSchema(schema: string): asserts schema is PortalSchemaId {
   }
 }
 
+/** Schemas that keep a `{schema}.empresa` link table (lusefin links through cotas instead). */
+type LinkSchemaId = Exclude<PortalSchemaId, "lusefin">;
+
+function assertLinkSchema(schema: string): asserts schema is LinkSchemaId {
+  assertSchema(schema);
+  if (schema === "lusefin") {
+    throw new Error("LuseFin não usa vínculo de empresa — o vínculo é a cota.");
+  }
+}
+
 async function ensureEmpresaLink(
-  schema: PortalSchemaId,
+  schema: LinkSchemaId,
   cdempId: number,
   createdBy: string | null,
 ): Promise<boolean> {
@@ -91,50 +101,58 @@ async function ensureEmpresaLink(
   return false;
 }
 
-/**
- * Upsert public.cdemp by CNPJ; then ensure active link in `{schema}.empresa`.
- */
-export async function upsertCdempAndLink(
-  schema: string,
-  input: CdempInput,
-  createdBy?: string | null,
-): Promise<{ cdempId: number; linked: boolean }> {
-  assertSchema(schema);
-
+function mapCdempInput(input: CdempInput) {
   const cnpj = requireValidCnpj(input.cnpj);
-
   const razao = trunc(input.razao_social, 200);
   if (!razao) {
     throw new Error("Razão social é obrigatória.");
   }
-
-  const nomeFantasia = trunc(input.nome_fantasia, 200);
-  const segmento = trunc(input.segmento, 120);
-  const contato = trunc(input.contato_principal, 120);
-  const telefone = trunc(input.telefone, 20);
-  const email = trunc(input.email, 200);
-  const endLogradouro = trunc(input.end_logradouro, 200);
-  const endNumero = trunc(input.end_numero, 20);
-  const endComplemento = trunc(input.end_complemento, 80);
-  const endBairro = trunc(input.end_bairro, 120);
-  const endCidade = trunc(input.end_cidade, 120);
-  const endUf = trunc(input.end_uf, 2);
   const cepRaw = digitsOnly(input.end_cep);
-  const endCep = cepRaw && cepRaw.length === 8 ? cepRaw : null;
-  const site = trunc(input.site, 300);
-  const ie = trunc(input.inscricao_estadual, 30);
-  const im = trunc(input.inscricao_municipal, 30);
-  const observacoes = trunc(input.observacoes, 4000);
-  const by = trunc(createdBy, 80);
+  return {
+    cnpj,
+    razao,
+    nomeFantasia: trunc(input.nome_fantasia, 200),
+    segmento: trunc(input.segmento, 120),
+    contato: trunc(input.contato_principal, 120),
+    telefone: trunc(input.telefone, 20),
+    email: trunc(input.email, 200),
+    endLogradouro: trunc(input.end_logradouro, 200),
+    endNumero: trunc(input.end_numero, 20),
+    endComplemento: trunc(input.end_complemento, 80),
+    endBairro: trunc(input.end_bairro, 120),
+    endCidade: trunc(input.end_cidade, 120),
+    endUf: trunc(input.end_uf, 2),
+    endCep: cepRaw && cepRaw.length === 8 ? cepRaw : null,
+    site: trunc(input.site, 300),
+    ie: trunc(input.inscricao_estadual, 30),
+    im: trunc(input.inscricao_municipal, 30),
+    observacoes: trunc(input.observacoes, 4000),
+  };
+}
 
-  let cdempId: number | undefined;
+function friendlyCdempError(error: unknown): never {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/cdemp_cnpj_active_uidx|cdemp_cnpj/i.test(message) && /unique|duplicate/i.test(message)) {
+    throw new Error("CNPJ já cadastrado para outra empresa.");
+  }
+  throw error;
+}
+
+/**
+ * Upsert public.cdemp by CNPJ (update existing active row or insert).
+ * Never soft-deletes public.cdemp and never touches schema link tables.
+ */
+export async function upsertCdemp(input: CdempInput): Promise<{ cdempId: number }> {
+  const f = mapCdempInput(input);
 
   const existing = await sql<{ id: number }>(
     `select id from public.cdemp
      where cnpj = $1 and is_deleted = 'f'
      limit 1`,
-    [cnpj],
+    [f.cnpj],
   );
+
+  let cdempId: number | undefined;
 
   if (existing[0]?.id) {
     cdempId = existing[0].id;
@@ -161,64 +179,140 @@ export async function upsertCdempAndLink(
        where id = $1`,
       [
         cdempId,
-        razao,
-        nomeFantasia,
-        segmento,
-        contato,
-        telefone,
-        email,
-        endLogradouro,
-        endNumero,
-        endComplemento,
-        endBairro,
-        endCidade,
-        endUf,
-        endCep,
-        site,
-        ie,
-        im,
-        observacoes,
+        f.razao,
+        f.nomeFantasia,
+        f.segmento,
+        f.contato,
+        f.telefone,
+        f.email,
+        f.endLogradouro,
+        f.endNumero,
+        f.endComplemento,
+        f.endBairro,
+        f.endCidade,
+        f.endUf,
+        f.endCep,
+        f.site,
+        f.ie,
+        f.im,
+        f.observacoes,
       ],
     );
   } else {
-    const inserted = await sql<{ id: number }>(
-      `insert into public.cdemp (
-         razao_social, nome_fantasia, cnpj, segmento, contato_principal,
-         telefone, email, end_logradouro, end_numero, end_complemento,
-         end_bairro, end_cidade, end_uf, end_cep, site,
-         inscricao_estadual, inscricao_municipal, observacoes
-       ) values (
-         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18
-       )
-       returning id`,
-      [
-        razao,
-        nomeFantasia,
-        cnpj,
-        segmento,
-        contato,
-        telefone,
-        email,
-        endLogradouro,
-        endNumero,
-        endComplemento,
-        endBairro,
-        endCidade,
-        endUf,
-        endCep,
-        site,
-        ie,
-        im,
-        observacoes,
-      ],
-    );
-    cdempId = inserted[0]?.id;
+    try {
+      const inserted = await sql<{ id: number }>(
+        `insert into public.cdemp (
+           razao_social, nome_fantasia, cnpj, segmento, contato_principal,
+           telefone, email, end_logradouro, end_numero, end_complemento,
+           end_bairro, end_cidade, end_uf, end_cep, site,
+           inscricao_estadual, inscricao_municipal, observacoes
+         ) values (
+           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18
+         )
+         returning id`,
+        [
+          f.razao,
+          f.nomeFantasia,
+          f.cnpj,
+          f.segmento,
+          f.contato,
+          f.telefone,
+          f.email,
+          f.endLogradouro,
+          f.endNumero,
+          f.endComplemento,
+          f.endBairro,
+          f.endCidade,
+          f.endUf,
+          f.endCep,
+          f.site,
+          f.ie,
+          f.im,
+          f.observacoes,
+        ],
+      );
+      cdempId = inserted[0]?.id;
+    } catch (error) {
+      friendlyCdempError(error);
+    }
   }
 
   if (!cdempId) {
     throw new Error("Falha ao gravar public.cdemp");
   }
+  return { cdempId };
+}
 
+/** Update an existing active public.cdemp by id; every form field is written (blank clears). */
+export async function saveCdempById(
+  cdempId: number,
+  input: CdempInput,
+): Promise<LinkedEmpresa> {
+  const f = mapCdempInput(input);
+  try {
+    const rows = await sql<{ id: number }>(
+      `update public.cdemp set
+         razao_social = $2,
+         nome_fantasia = $3,
+         cnpj = $4,
+         segmento = $5,
+         contato_principal = $6,
+         telefone = $7,
+         email = $8,
+         end_logradouro = $9,
+         end_numero = $10,
+         end_complemento = $11,
+         end_bairro = $12,
+         end_cidade = $13,
+         end_uf = $14,
+         end_cep = $15,
+         site = $16,
+         inscricao_estadual = $17,
+         inscricao_municipal = $18,
+         observacoes = $19,
+         updated_at = now()
+       where id = $1 and is_deleted = 'f'
+       returning id`,
+      [
+        cdempId,
+        f.razao,
+        f.nomeFantasia,
+        f.cnpj,
+        f.segmento,
+        f.contato,
+        f.telefone,
+        f.email,
+        f.endLogradouro,
+        f.endNumero,
+        f.endComplemento,
+        f.endBairro,
+        f.endCidade,
+        f.endUf,
+        f.endCep,
+        f.site,
+        f.ie,
+        f.im,
+        f.observacoes,
+      ],
+    );
+    if (!rows[0]) throw new Error("Empresa não encontrada.");
+  } catch (error) {
+    friendlyCdempError(error);
+  }
+  const row = await getEmpresaById(cdempId);
+  if (!row) throw new Error("Empresa não encontrada após gravar.");
+  return row;
+}
+
+/** Upsert public.cdemp by CNPJ; then ensure active link in `{schema}.empresa` (not lusefin). */
+export async function upsertCdempAndLink(
+  schema: string,
+  input: CdempInput,
+  createdBy?: string | null,
+): Promise<{ cdempId: number; linked: boolean }> {
+  assertLinkSchema(schema);
+  const by = trunc(createdBy, 80);
+  const { cdempId } = await upsertCdemp(input);
   const linked = await ensureEmpresaLink(schema, cdempId, by);
   return { cdempId, linked };
 }
@@ -227,7 +321,7 @@ export async function listLinkedEmpresas(
   schema: string,
   limit = 50,
 ): Promise<LinkedEmpresa[]> {
-  assertSchema(schema);
+  assertLinkSchema(schema);
   const linkTable = `${schema}.empresa`;
   return sql<LinkedEmpresa>(
     `select ${CDEMP_SELECT}
@@ -258,7 +352,7 @@ export async function softDeleteEmpresaLink(
   schema: string,
   cdempId: number,
 ): Promise<boolean> {
-  assertSchema(schema);
+  assertLinkSchema(schema);
   const rows = await sql<{ cdemp_id: number }>(
     `update ${schema}.empresa
      set is_deleted = 't'
@@ -301,11 +395,12 @@ export async function lookupEmpresaByCnpj(
 }
 
 /**
- * Empresa lookup: CNPJ exact or nome_fantasia softseek (ILIKE on public.cdemp).
+ * Empresa lookup: CNPJ exact or softseek on razão social OR nome fantasia (ILIKE on public.cdemp).
+ * Listings display coalesce(nome_fantasia, razao_social).
  */
 export async function lookupEmpresa(
   schema: string,
-  input: { by: "cnpj" | "nome_fantasia"; q: string },
+  input: { by: "cnpj" | "nome_fantasia" | "nome"; q: string },
 ): Promise<{
   found: boolean;
   modo: "inclusao" | "alteracao" | "lista";
@@ -334,8 +429,9 @@ export async function lookupEmpresa(
     `select ${CDEMP_SELECT}
      from public.cdemp e
      where e.is_deleted = 'f'
-       and e.nome_fantasia ilike $1 escape '\\'
-     order by e.nome_fantasia nulls last, e.razao_social, e.id
+       and (e.razao_social ilike $1 escape '\\'
+            or e.nome_fantasia ilike $1 escape '\\')
+     order by coalesce(e.nome_fantasia, e.razao_social), e.razao_social, e.id
      limit $2`,
     [pattern, limit + 1],
   );
@@ -358,7 +454,7 @@ export async function lookupEmpresa(
 export async function countLinkedEmpresas(
   schema: string,
 ): Promise<number | null> {
-  assertSchema(schema);
+  assertLinkSchema(schema);
   try {
     const rows = await sql<{ count: string | number }>(
       `select count(*)::int as count
