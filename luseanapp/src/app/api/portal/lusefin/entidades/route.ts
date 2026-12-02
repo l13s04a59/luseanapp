@@ -15,14 +15,15 @@ import {
   type CdpesInput,
 } from "@/lib/pessoa";
 import { requirePortalApiSession } from "@/lib/portal-api-auth";
+import { portalErrorStatus } from "@/lib/portal-errors";
 
 export const runtime = "nodejs";
 
 const MAX_BODY = 64 * 1024;
 
 /**
- * Gravar entidade (public.cdpes / public.cdemp) from the LuseFin session.
- * No schema link table: the cota is the only link. Never soft-deletes public rows.
+ * Gravar entidade (public.cdpes / public.cdemp) scoped to the LuseFin session.
+ * All writes set/require owner_schema = 'lusefin'. Never soft-deletes public rows.
  */
 export async function POST(request: Request) {
   const auth = requireLusefinSession(
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
       if (tipo === "F") {
         const fields = body as CdpesInput;
         if (id !== null) {
-          const pessoa = await saveCdpesById(id, fields);
+          const pessoa = await saveCdpesById("lusefin", id, fields);
           return NextResponse.json({
             ok: true,
             tipo: "F",
@@ -57,8 +58,8 @@ export async function POST(request: Request) {
             modo: "alteracao",
           });
         }
-        const { cdpesId } = await upsertCdpes(fields);
-        const pessoa = await getPessoaById(cdpesId);
+        const { cdpesId } = await upsertCdpes("lusefin", fields);
+        const pessoa = await getPessoaById("lusefin", cdpesId);
         return NextResponse.json({
           ok: true,
           tipo: "F",
@@ -70,7 +71,7 @@ export async function POST(request: Request) {
       if (tipo === "J") {
         const fields = body as CdempInput;
         if (id !== null) {
-          const empresa = await saveCdempById(id, fields);
+          const empresa = await saveCdempById("lusefin", id, fields);
           return NextResponse.json({
             ok: true,
             tipo: "J",
@@ -79,8 +80,8 @@ export async function POST(request: Request) {
             modo: "alteracao",
           });
         }
-        const { cdempId } = await upsertCdemp(fields);
-        const empresa = await getEmpresaById(cdempId);
+        const { cdempId } = await upsertCdemp("lusefin", fields);
+        const empresa = await getEmpresaById("lusefin", cdempId);
         return NextResponse.json({
           ok: true,
           tipo: "J",
@@ -97,6 +98,9 @@ export async function POST(request: Request) {
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Falha ao gravar cadastro.";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: message },
+      { status: portalErrorStatus(error, 400) },
+    );
   }
 }

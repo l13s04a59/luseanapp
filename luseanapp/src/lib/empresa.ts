@@ -1,5 +1,6 @@
 import { requireValidCnpj } from "./br-docs";
 import { sql } from "./db";
+import { PortalHttpError } from "./portal-errors";
 import { PORTAL_SCHEMA_IDS, type PortalSchemaId } from "./portal-schemas";
 import { digitsOnly, escapeLike, trunc } from "./text";
 
@@ -132,24 +133,36 @@ function mapCdempInput(input: CdempInput) {
 
 function friendlyCdempError(error: unknown): never {
   const message = error instanceof Error ? error.message : String(error);
-  if (/cdemp_cnpj_active_uidx|cdemp_cnpj/i.test(message) && /unique|duplicate/i.test(message)) {
-    throw new Error("CNPJ já cadastrado para outra empresa.");
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code ?? "")
+      : "";
+  if (
+    (/cdemp_cnpj_active_uidx|cdemp_cnpj/i.test(message) && /unique|duplicate/i.test(message)) ||
+    (code === "23505" && /cnpj/i.test(message))
+  ) {
+    throw new PortalHttpError(409, "CNPJ já cadastrado.");
   }
   throw error;
 }
 
 /**
- * Upsert public.cdemp by CNPJ (update existing active row or insert).
+ * Upsert public.cdemp by CNPJ scoped to caller's schema.
+ * Never reads or overwrites rows owned by another schema; unique CNPJ collision → 409 without leaking data.
  * Never soft-deletes public.cdemp and never touches schema link tables.
  */
-export async function upsertCdemp(input: CdempInput): Promise<{ cdempId: number }> {
+export async function upsertCdemp(
+  schema: string,
+  input: CdempInput,
+): Promise<{ cdempId: number }> {
+  assertSchema(schema);
   const f = mapCdempInput(input);
 
   const existing = await sql<{ id: number }>(
     `select id from public.cdemp
-     where cnpj = $1 and is_deleted = 'f'
+     where cnpj = $1 and owner_schema = $2 and is_deleted = 'f'
      limit 1`,
-    [f.cnpj],
+    [f.cnpj, schema],
   );
 
   let cdempId: number | undefined;
@@ -158,27 +171,28 @@ export async function upsertCdemp(input: CdempInput): Promise<{ cdempId: number 
     cdempId = existing[0].id;
     await sql(
       `update public.cdemp set
-         razao_social = $2,
-         nome_fantasia = coalesce($3, nome_fantasia),
-         segmento = coalesce($4, segmento),
-         contato_principal = coalesce($5, contato_principal),
-         telefone = coalesce($6, telefone),
-         email = coalesce($7, email),
-         end_logradouro = coalesce($8, end_logradouro),
-         end_numero = coalesce($9, end_numero),
-         end_complemento = coalesce($10, end_complemento),
-         end_bairro = coalesce($11, end_bairro),
-         end_cidade = coalesce($12, end_cidade),
-         end_uf = coalesce($13, end_uf),
-         end_cep = coalesce($14, end_cep),
-         site = coalesce($15, site),
-         inscricao_estadual = coalesce($16, inscricao_estadual),
-         inscricao_municipal = coalesce($17, inscricao_municipal),
-         observacoes = coalesce($18, observacoes),
+         razao_social = $3,
+         nome_fantasia = coalesce($4, nome_fantasia),
+         segmento = coalesce($5, segmento),
+         contato_principal = coalesce($6, contato_principal),
+         telefone = coalesce($7, telefone),
+         email = coalesce($8, email),
+         end_logradouro = coalesce($9, end_logradouro),
+         end_numero = coalesce($10, end_numero),
+         end_complemento = coalesce($11, end_complemento),
+         end_bairro = coalesce($12, end_bairro),
+         end_cidade = coalesce($13, end_cidade),
+         end_uf = coalesce($14, end_uf),
+         end_cep = coalesce($15, end_cep),
+         site = coalesce($16, site),
+         inscricao_estadual = coalesce($17, inscricao_estadual),
+         inscricao_municipal = coalesce($18, inscricao_municipal),
+         observacoes = coalesce($19, observacoes),
          updated_at = now()
-       where id = $1`,
+       where id = $1 and owner_schema = $2 and is_deleted = 'f'`,
       [
         cdempId,
+        schema,
         f.razao,
         f.nomeFantasia,
         f.segmento,
@@ -205,9 +219,9 @@ export async function upsertCdemp(input: CdempInput): Promise<{ cdempId: number 
            razao_social, nome_fantasia, cnpj, segmento, contato_principal,
            telefone, email, end_logradouro, end_numero, end_complemento,
            end_bairro, end_cidade, end_uf, end_cep, site,
-           inscricao_estadual, inscricao_municipal, observacoes
+           inscricao_estadual, inscricao_municipal, observacoes, owner_schema
          ) values (
-           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18
+           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19
          )
          returning id`,
         [
@@ -229,6 +243,7 @@ export async function upsertCdemp(input: CdempInput): Promise<{ cdempId: number 
           f.ie,
           f.im,
           f.observacoes,
+          schema,
         ],
       );
       cdempId = inserted[0]?.id;
@@ -243,38 +258,41 @@ export async function upsertCdemp(input: CdempInput): Promise<{ cdempId: number 
   return { cdempId };
 }
 
-/** Update an existing active public.cdemp by id; every form field is written (blank clears). */
+/** Update an existing active public.cdemp by id only if owned by caller's schema. */
 export async function saveCdempById(
+  schema: string,
   cdempId: number,
   input: CdempInput,
 ): Promise<LinkedEmpresa> {
+  assertSchema(schema);
   const f = mapCdempInput(input);
   try {
     const rows = await sql<{ id: number }>(
       `update public.cdemp set
-         razao_social = $2,
-         nome_fantasia = $3,
-         cnpj = $4,
-         segmento = $5,
-         contato_principal = $6,
-         telefone = $7,
-         email = $8,
-         end_logradouro = $9,
-         end_numero = $10,
-         end_complemento = $11,
-         end_bairro = $12,
-         end_cidade = $13,
-         end_uf = $14,
-         end_cep = $15,
-         site = $16,
-         inscricao_estadual = $17,
-         inscricao_municipal = $18,
-         observacoes = $19,
+         razao_social = $3,
+         nome_fantasia = $4,
+         cnpj = $5,
+         segmento = $6,
+         contato_principal = $7,
+         telefone = $8,
+         email = $9,
+         end_logradouro = $10,
+         end_numero = $11,
+         end_complemento = $12,
+         end_bairro = $13,
+         end_cidade = $14,
+         end_uf = $15,
+         end_cep = $16,
+         site = $17,
+         inscricao_estadual = $18,
+         inscricao_municipal = $19,
+         observacoes = $20,
          updated_at = now()
-       where id = $1 and is_deleted = 'f'
+       where id = $1 and owner_schema = $2 and is_deleted = 'f'
        returning id`,
       [
         cdempId,
+        schema,
         f.razao,
         f.nomeFantasia,
         f.cnpj,
@@ -295,16 +313,52 @@ export async function saveCdempById(
         f.observacoes,
       ],
     );
-    if (!rows[0]) throw new Error("Empresa não encontrada.");
+    if (!rows[0]) {
+      throw new PortalHttpError(
+        403,
+        "Empresa não encontrada ou sem permissão neste ambiente.",
+      );
+    }
   } catch (error) {
     friendlyCdempError(error);
   }
-  const row = await getEmpresaById(cdempId);
-  if (!row) throw new Error("Empresa não encontrada após gravar.");
+  const row = await getEmpresaById(schema, cdempId);
+  if (!row) {
+    throw new PortalHttpError(
+      403,
+      "Empresa não encontrada ou sem permissão neste ambiente.",
+    );
+  }
   return row;
 }
 
-/** Upsert public.cdemp by CNPJ; then ensure active link in `{schema}.empresa` (not lusefin). */
+/** Update existing cdemp by id only if actively linked & owned by caller's schema. */
+export async function saveEmpresaById(
+  schema: string,
+  cdempId: number,
+  input: CdempInput,
+  createdBy?: string | null,
+): Promise<LinkedEmpresa> {
+  assertLinkSchema(schema);
+  const linked = await sql<{ cdemp_id: number }>(
+    `select cdemp_id from ${schema}.empresa
+     where cdemp_id = $1 and is_deleted = 'f'
+     limit 1`,
+    [cdempId],
+  );
+  if (!linked[0]) {
+    throw new PortalHttpError(
+      403,
+      "Empresa não vinculada ou sem permissão neste ambiente.",
+    );
+  }
+  const by = trunc(createdBy, 80);
+  const row = await saveCdempById(schema, cdempId, input);
+  await ensureEmpresaLink(schema, cdempId, by);
+  return row;
+}
+
+/** Upsert public.cdemp by CNPJ (scoped to schema); then ensure active link in `{schema}.empresa` (not lusefin). */
 export async function upsertCdempAndLink(
   schema: string,
   input: CdempInput,
@@ -312,7 +366,7 @@ export async function upsertCdempAndLink(
 ): Promise<{ cdempId: number; linked: boolean }> {
   assertLinkSchema(schema);
   const by = trunc(createdBy, 80);
-  const { cdempId } = await upsertCdemp(input);
+  const { cdempId } = await upsertCdemp(schema, input);
   const linked = await ensureEmpresaLink(schema, cdempId, by);
   return { cdempId, linked };
 }
@@ -327,22 +381,24 @@ export async function listLinkedEmpresas(
     `select ${CDEMP_SELECT}
      from ${linkTable} l
      join public.cdemp e on e.id = l.cdemp_id
-     where l.is_deleted = 'f' and e.is_deleted = 'f'
+     where l.is_deleted = 'f' and e.is_deleted = 'f' and e.owner_schema = $1
      order by e.razao_social nulls last, e.id
-     limit $1`,
-    [Math.min(Math.max(limit, 1), 200)],
+     limit $2`,
+    [schema, Math.min(Math.max(limit, 1), 200)],
   );
 }
 
 export async function getEmpresaById(
+  schema: string,
   cdempId: number,
 ): Promise<LinkedEmpresa | null> {
+  assertSchema(schema);
   const rows = await sql<LinkedEmpresa>(
     `select ${CDEMP_SELECT}
      from public.cdemp e
-     where e.id = $1 and e.is_deleted = 'f'
+     where e.id = $1 and e.owner_schema = $2 and e.is_deleted = 'f'
      limit 1`,
-    [cdempId],
+    [cdempId, schema],
   );
   return rows[0] ?? null;
 }
@@ -376,26 +432,32 @@ export async function lookupEmpresaByCnpj(
   assertSchema(schema);
   const cnpj = requireValidCnpj(cnpjRaw);
 
-  const global = await sql<LinkedEmpresa>(
+  const tenantFrom =
+    schema === "lusefin"
+      ? `from public.cdemp e`
+      : `from ${schema}.empresa l join public.cdemp e on e.id = l.cdemp_id and l.is_deleted = 'f'`;
+
+  const rows = await sql<LinkedEmpresa>(
     `select ${CDEMP_SELECT}
-     from public.cdemp e
-     where e.is_deleted = 'f' and e.cnpj = $1
+     ${tenantFrom}
+     where e.is_deleted = 'f' and e.owner_schema = $1 and e.cnpj = $2
      limit 1`,
-    [cnpj],
+    [schema, cnpj],
   );
-  if (global[0]) {
+  if (rows[0]) {
     return {
       found: true,
       modo: "alteracao",
-      record: global[0],
-      matches: [global[0]],
+      record: rows[0],
+      matches: [rows[0]],
     };
   }
   return { found: false, modo: "inclusao", matches: [] };
 }
 
 /**
- * Empresa lookup: CNPJ exact or softseek on razão social OR nome fantasia (ILIKE on public.cdemp).
+ * Tenant-scoped empresa lookup: CNPJ exact or softseek on razão social OR nome fantasia.
+ * Only returns rows authorized to `schema`.
  * Listings display coalesce(nome_fantasia, razao_social).
  */
 export async function lookupEmpresa(
@@ -423,17 +485,23 @@ export async function lookupEmpresa(
     };
   }
 
+  const tenantFrom =
+    schema === "lusefin"
+      ? `from public.cdemp e`
+      : `from ${schema}.empresa l join public.cdemp e on e.id = l.cdemp_id and l.is_deleted = 'f'`;
+
   const pattern = `%${escapeLike(q)}%`;
   const limit = 40;
   const rows = await sql<LinkedEmpresa>(
     `select ${CDEMP_SELECT}
-     from public.cdemp e
+     ${tenantFrom}
      where e.is_deleted = 'f'
-       and (e.razao_social ilike $1 escape '\\'
-            or e.nome_fantasia ilike $1 escape '\\')
+       and e.owner_schema = $1
+       and (e.razao_social ilike $2 escape '\\'
+            or e.nome_fantasia ilike $2 escape '\\')
      order by coalesce(e.nome_fantasia, e.razao_social), e.razao_social, e.id
-     limit $2`,
-    [pattern, limit + 1],
+     limit $3`,
+    [schema, pattern, limit + 1],
   );
   const truncated = rows.length > limit;
   const matches = truncated ? rows.slice(0, limit) : rows;
@@ -460,7 +528,8 @@ export async function countLinkedEmpresas(
       `select count(*)::int as count
        from ${schema}.empresa l
        join public.cdemp e on e.id = l.cdemp_id
-       where l.is_deleted = 'f' and e.is_deleted = 'f'`,
+       where l.is_deleted = 'f' and e.is_deleted = 'f' and e.owner_schema = $1`,
+      [schema],
     );
     return Number(rows[0]?.count ?? 0);
   } catch {

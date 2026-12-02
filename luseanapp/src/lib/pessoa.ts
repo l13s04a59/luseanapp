@@ -1,5 +1,6 @@
 import { isValidCpf, requireValidCpf } from "./br-docs";
 import { sql } from "./db";
+import { PortalHttpError } from "./portal-errors";
 import { PORTAL_SCHEMA_IDS, type PortalSchemaId } from "./portal-schemas";
 import { digitsOnly, escapeLike, trunc } from "./text";
 
@@ -184,41 +185,50 @@ async function ensurePessoaLink(
 
 function friendlyCdpesError(error: unknown): never {
   const message = error instanceof Error ? error.message : String(error);
-  if (/cdpes_cpf_active_uidx/.test(message)) {
-    throw new Error("CPF já cadastrado para outra pessoa.");
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code ?? "")
+      : "";
+  if (
+    /cdpes_cpf_active_uidx/i.test(message) ||
+    (code === "23505" && /cpf/i.test(message))
+  ) {
+    throw new PortalHttpError(409, "CPF já cadastrado.");
   }
   throw error;
 }
 
 async function updateCdpesFull(
+  schema: PortalSchemaId,
   cdpesId: number,
   m: ReturnType<typeof mapInput>,
 ): Promise<boolean> {
   const rows = await sql<{ id: number }>(
     `update public.cdpes set
-       cpf = coalesce($2, cpf),
-       nome = coalesce($3, nome),
-       dtnasc = coalesce($4::date, dtnasc),
-       pai = coalesce($5, pai),
-       mae = coalesce($6, mae),
-       endlogr = coalesce($7, endlogr),
-       endnum = coalesce($8, endnum),
-       endcompl = coalesce($9, endcompl),
-       endbai = coalesce($10, endbai),
-       endcid = coalesce($11, endcid),
-       enduf = coalesce($12, enduf),
-       email = coalesce($13, email),
-       celular = coalesce($14, celular),
-       fone2 = coalesce($15, fone2),
-       redsoc = coalesce($16::jsonb, redsoc),
-       sexo = coalesce($17, sexo),
-       escolar = $18,
-       estciv = $19,
-       ocupacao = coalesce($20, ocupacao)
-     where id = $1 and is_deleted = 'f'
+       cpf = coalesce($3, cpf),
+       nome = coalesce($4, nome),
+       dtnasc = coalesce($5::date, dtnasc),
+       pai = coalesce($6, pai),
+       mae = coalesce($7, mae),
+       endlogr = coalesce($8, endlogr),
+       endnum = coalesce($9, endnum),
+       endcompl = coalesce($10, endcompl),
+       endbai = coalesce($11, endbai),
+       endcid = coalesce($12, endcid),
+       enduf = coalesce($13, enduf),
+       email = coalesce($14, email),
+       celular = coalesce($15, celular),
+       fone2 = coalesce($16, fone2),
+       redsoc = coalesce($17::jsonb, redsoc),
+       sexo = coalesce($18, sexo),
+       escolar = $19,
+       estciv = $20,
+       ocupacao = coalesce($21, ocupacao)
+     where id = $1 and owner_schema = $2 and is_deleted = 'f'
      returning id`,
     [
       cdpesId,
+      schema,
       m.cpf,
       m.nome,
       m.dtnasc,
@@ -244,10 +254,15 @@ async function updateCdpesFull(
 }
 
 /**
- * Upsert public.cdpes by CPF when present; otherwise insert a new row.
+ * Upsert public.cdpes scoped to caller's schema (by CPF when present; otherwise insert).
+ * Never reads or overwrites rows owned by another schema; unique CPF collision → 409 without leaking data.
  * Never soft-deletes public.cdpes and never touches schema link tables.
  */
-export async function upsertCdpes(input: CdpesInput): Promise<{ cdpesId: number }> {
+export async function upsertCdpes(
+  schema: string,
+  input: CdpesInput,
+): Promise<{ cdpesId: number }> {
+  assertSchema(schema);
   const m = mapInput(input);
   try {
     let cdpesId: number | undefined;
@@ -255,13 +270,13 @@ export async function upsertCdpes(input: CdpesInput): Promise<{ cdpesId: number 
     if (m.cpf) {
       const existing = await sql<{ id: number }>(
         `select id from public.cdpes
-         where cpf = $1 and is_deleted = 'f'
+         where cpf = $1 and owner_schema = $2 and is_deleted = 'f'
          limit 1`,
-        [m.cpf],
+        [m.cpf, schema],
       );
       if (existing[0]?.id) {
         cdpesId = existing[0].id;
-        await updateCdpesFull(cdpesId, m);
+        await updateCdpesFull(schema, cdpesId, m);
       }
     }
 
@@ -269,9 +284,9 @@ export async function upsertCdpes(input: CdpesInput): Promise<{ cdpesId: number 
       const inserted = await sql<{ id: number }>(
         `insert into public.cdpes (
            cpf, nome, dtnasc, pai, mae, endlogr, endnum, endcompl, endbai, endcid, enduf,
-           email, celular, fone2, redsoc, sexo, escolar, estciv, ocupacao
+           email, celular, fone2, redsoc, sexo, escolar, estciv, ocupacao, owner_schema
          ) values (
-           $1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19
+           $1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19,$20
          )
          returning id`,
         [
@@ -294,6 +309,7 @@ export async function upsertCdpes(input: CdpesInput): Promise<{ cdpesId: number 
           m.escolar,
           m.estciv,
           m.ocupacao,
+          schema,
         ],
       );
       cdpesId = inserted[0]?.id;
@@ -308,25 +324,37 @@ export async function upsertCdpes(input: CdpesInput): Promise<{ cdpesId: number 
   }
 }
 
-/** Update an existing active public.cdpes by id (fields not in the form can be cleared only for escolar/estciv). */
+/** Update an existing active public.cdpes by id only if owned by caller's schema. */
 export async function saveCdpesById(
+  schema: string,
   cdpesId: number,
   input: CdpesInput,
 ): Promise<PessoaLookupMatch> {
+  assertSchema(schema);
   const m = mapInput(input);
   try {
-    const updated = await updateCdpesFull(cdpesId, m);
-    if (!updated) throw new Error("Pessoa não encontrada.");
+    const updated = await updateCdpesFull(schema, cdpesId, m);
+    if (!updated) {
+      throw new PortalHttpError(
+        403,
+        "Pessoa não encontrada ou sem permissão neste ambiente.",
+      );
+    }
   } catch (error) {
     return friendlyCdpesError(error);
   }
-  const row = await getPessoaById(cdpesId);
-  if (!row) throw new Error("Pessoa não encontrada após gravar.");
+  const row = await getPessoaById(schema, cdpesId);
+  if (!row) {
+    throw new PortalHttpError(
+      403,
+      "Pessoa não encontrada ou sem permissão neste ambiente.",
+    );
+  }
   return row;
 }
 
 /**
- * Upsert public.cdpes, then ensure an active link row in `{schema}.pessoa`
+ * Upsert public.cdpes (scoped to schema), then ensure an active link row in `{schema}.pessoa`
  * (sfragaadv / casarotaria only).
  */
 export async function upsertCdpesAndLink(
@@ -336,12 +364,12 @@ export async function upsertCdpesAndLink(
 ): Promise<{ cdpesId: number; linked: boolean }> {
   assertLinkSchema(schema);
   const by = trunc(createdBy, 80);
-  const { cdpesId } = await upsertCdpes(input);
+  const { cdpesId } = await upsertCdpes(schema, input);
   const linked = await ensurePessoaLink(schema, cdpesId, by);
   return { cdpesId, linked };
 }
 
-/** People visible to a schema: active local link + active cdpes (full public row). */
+/** People visible to a schema: active local link + active cdpes owned by schema. */
 export async function listLinkedPessoas(
   schema: string,
   limit = 50,
@@ -352,10 +380,10 @@ export async function listLinkedPessoas(
     `select ${CDPES_SELECT}
      from ${linkTable} p
      join public.cdpes c on c.id = p.cdpes_id
-     where p.is_deleted = 'f' and c.is_deleted = 'f'
+     where p.is_deleted = 'f' and c.is_deleted = 'f' and c.owner_schema = $1
      order by c.nome nulls last, c.id
-     limit $1`,
-    [Math.min(Math.max(limit, 1), 200)],
+     limit $2`,
+    [schema, Math.min(Math.max(limit, 1), 200)],
   );
 }
 
@@ -382,7 +410,8 @@ export async function countLinkedPessoas(schema: string): Promise<number | null>
       `select count(*)::int as count
        from ${schema}.pessoa p
        join public.cdpes c on c.id = p.cdpes_id
-       where p.is_deleted = 'f' and c.is_deleted = 'f'`,
+       where p.is_deleted = 'f' and c.is_deleted = 'f' and c.owner_schema = $1`,
+      [schema],
     );
     return Number(rows[0]?.count ?? 0);
   } catch {
@@ -391,9 +420,9 @@ export async function countLinkedPessoas(schema: string): Promise<number | null>
 }
 
 /**
- * Person lookup for any portal schema: CPF exact or nome softseek (ILIKE).
- * Softseek searches shared public.cdpes to avoid duplicate cadastros.
- * Returns full public.cdpes fields.
+ * Tenant-scoped person lookup: CPF exact or nome softseek (ILIKE).
+ * Only returns rows authorized to `schema` (lusefin: owner_schema='lusefin';
+ * sfragaadv/casarotaria: active link in `{schema}.pessoa` + owner_schema=schema).
  */
 export async function lookupPessoa(
   schema: string,
@@ -411,14 +440,19 @@ export async function lookupPessoa(
   const q = String(input.q ?? "").trim();
   if (!q) throw new Error("Informe CPF ou nome para buscar.");
 
+  const tenantFrom =
+    schema === "lusefin"
+      ? `from public.cdpes c`
+      : `from ${schema}.pessoa p join public.cdpes c on c.id = p.cdpes_id and p.is_deleted = 'f'`;
+
   if (input.by === "cpf") {
     const cpf = requireValidCpf(q);
     const rows = await sql<PessoaLookupMatch>(
       `select ${CDPES_SELECT}
-       from public.cdpes c
-       where c.is_deleted = 'f' and c.cpf = $1
+       ${tenantFrom}
+       where c.is_deleted = 'f' and c.owner_schema = $1 and c.cpf = $2
        limit 1`,
-      [cpf],
+      [schema, cpf],
     );
     if (rows[0]) {
       return { found: true, modo: "alteracao", matches: rows };
@@ -430,12 +464,13 @@ export async function lookupPessoa(
   const limit = 40;
   const rows = await sql<PessoaLookupMatch>(
     `select ${CDPES_SELECT}
-     from public.cdpes c
+     ${tenantFrom}
      where c.is_deleted = 'f'
-       and c.nome ilike $1 escape '\\'
+       and c.owner_schema = $1
+       and c.nome ilike $2 escape '\\'
      order by c.nome nulls last, c.id
-     limit $2`,
-    [pattern, limit + 1],
+     limit $3`,
+    [schema, pattern, limit + 1],
   );
   const truncated = rows.length > limit;
   const matches = truncated ? rows.slice(0, limit) : rows;
@@ -449,19 +484,21 @@ export async function lookupPessoa(
 }
 
 export async function getPessoaById(
+  schema: string,
   cdpesId: number,
 ): Promise<PessoaLookupMatch | null> {
+  assertSchema(schema);
   const rows = await sql<PessoaLookupMatch>(
     `select ${CDPES_SELECT}
      from public.cdpes c
-     where c.id = $1 and c.is_deleted = 'f'
+     where c.id = $1 and c.owner_schema = $2 and c.is_deleted = 'f'
      limit 1`,
-    [cdpesId],
+    [cdpesId, schema],
   );
   return rows[0] ?? null;
 }
 
-/** Update existing cdpes by id + ensure schema.pessoa link (no public soft-delete). */
+/** Update existing cdpes by id only if actively linked & owned by caller's schema. */
 export async function savePessoaById(
   schema: string,
   cdpesId: number,
@@ -469,8 +506,20 @@ export async function savePessoaById(
   createdBy?: string | null,
 ): Promise<PessoaLookupMatch> {
   assertLinkSchema(schema);
+  const linked = await sql<{ cdpes_id: number }>(
+    `select cdpes_id from ${schema}.pessoa
+     where cdpes_id = $1 and is_deleted = 'f'
+     limit 1`,
+    [cdpesId],
+  );
+  if (!linked[0]) {
+    throw new PortalHttpError(
+      403,
+      "Pessoa não vinculada ou sem permissão neste ambiente.",
+    );
+  }
   const by = trunc(createdBy, 80);
-  const row = await saveCdpesById(cdpesId, input);
+  const row = await saveCdpesById(schema, cdpesId, input);
   await ensurePessoaLink(schema, cdpesId, by);
   return row;
 }

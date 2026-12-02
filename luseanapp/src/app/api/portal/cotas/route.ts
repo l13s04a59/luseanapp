@@ -4,6 +4,7 @@ import { readJsonBodyLimited } from "@/lib/cursor-api-auth";
 import { withPortalSchema } from "@/lib/db";
 import { requireLusefinSession } from "@/lib/lusefin-api";
 import { requirePortalApiSession } from "@/lib/portal-api-auth";
+import { portalErrorStatus } from "@/lib/portal-errors";
 
 export const runtime = "nodejs";
 
@@ -33,7 +34,10 @@ export async function GET(request: Request) {
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Falha ao listar cotas.";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: message },
+      { status: portalErrorStatus(error, 400) },
+    );
   }
 }
 
@@ -93,6 +97,9 @@ export async function POST(request: Request) {
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Falha ao gravar cota.";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: message },
+      { status: portalErrorStatus(error, 400) },
+    );
   }
 }

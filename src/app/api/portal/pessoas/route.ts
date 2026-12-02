@@ -3,6 +3,7 @@ import { readJsonBodyLimited } from "@/lib/cursor-api-auth";
 import { withPortalSchema } from "@/lib/db";
 import { LUSEFIN_NO_LINK_MESSAGE } from "@/lib/lusefin-api";
 import { requirePortalApiSession } from "@/lib/portal-api-auth";
+import { portalErrorStatus } from "@/lib/portal-errors";
 import {
   getPessoaById,
   listLinkedPessoas,
@@ -116,7 +117,7 @@ export async function POST(request: Request) {
       };
 
       const cdpesId = Number(body.cdpes_id);
-      if (Number.isFinite(cdpesId) && cdpesId > 0) {
+      if (Number.isInteger(cdpesId) && cdpesId > 0) {
         const pessoa = await savePessoaById(
           auth.schema,
           cdpesId,
@@ -137,7 +138,7 @@ export async function POST(request: Request) {
         fields,
         auth.session.login,
       );
-      const pessoa = await getPessoaById(result.cdpesId);
+      const pessoa = await getPessoaById(auth.schema, result.cdpesId);
 
       return NextResponse.json({
         ok: true,
@@ -151,6 +152,9 @@ export async function POST(request: Request) {
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Falha ao gravar pessoa.";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: message },
+      { status: portalErrorStatus(error, 400) },
+    );
   }
 }

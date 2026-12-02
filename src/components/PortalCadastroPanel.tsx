@@ -363,7 +363,10 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
       const res = await fetch("/api/portal/empresas", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(empresaFormToInput(empresaForm)),
+        body: JSON.stringify({
+          ...(editEmpresaId ? { cdemp_id: editEmpresaId } : {}),
+          ...empresaFormToInput(empresaForm),
+        }),
       });
       const data = (await res.json()) as {
         ok?: boolean;

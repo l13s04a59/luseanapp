@@ -1,4 +1,5 @@
 import { sql } from "./db";
+import { PortalHttpError } from "./portal-errors";
 import { trunc } from "./text";
 
 export type Tipocad = "F" | "J";
@@ -36,9 +37,29 @@ const COTA_SELECT = `
 
 const COTA_FROM = `
   from lusefin.cotas t
-  left join public.cdpes p on t.tipocad = 'F' and p.id = t.cdcad_id
-  left join public.cdemp e on t.tipocad = 'J' and e.id = t.cdcad_id
+  left join public.cdpes p on t.tipocad = 'F' and p.id = t.cdcad_id and p.owner_schema = 'lusefin'
+  left join public.cdemp e on t.tipocad = 'J' and e.id = t.cdcad_id and e.owner_schema = 'lusefin'
 `;
+
+/** Ensure the referenced public.cdpes/cdemp record belongs to lusefin before reading/mutating cotas. */
+async function assertLusefinCadastro(
+  tipocad: Tipocad,
+  cdcadId: number,
+): Promise<void> {
+  const table = tipocad === "F" ? "public.cdpes" : "public.cdemp";
+  const rows = await sql<{ id: number }>(
+    `select id from ${table}
+     where id = $1 and owner_schema = 'lusefin' and is_deleted = 'f'
+     limit 1`,
+    [cdcadId],
+  );
+  if (!rows[0]) {
+    throw new PortalHttpError(
+      403,
+      "Cadastro não encontrado ou sem permissão em LUSEAN FINANÇAS.",
+    );
+  }
+}
 
 export function parseTipocad(value: unknown): Tipocad {
   const v = String(value ?? "").trim().toUpperCase();
@@ -152,6 +173,7 @@ export async function lookupCota(input: {
   message?: string;
 }> {
   const key = parseKey(input);
+  await assertLusefinCadastro(key.tipocad, key.cdcadId);
   const active = await findActiveByGrupoCota(key.grupo, key.cota);
   if (!active) return { found: false, modo: "inclusao" };
   if (active.tipocad === key.tipocad && active.cdcad_id === key.cdcadId) {
@@ -172,6 +194,7 @@ export async function listCotasByCadastro(
 ): Promise<CotaRow[]> {
   const tipocad = parseTipocad(tipocadRaw);
   const cdcadId = toPositiveInt(cdcadIdRaw, "Cadastro");
+  await assertLusefinCadastro(tipocad, cdcadId);
   return sql<CotaRow>(
     `select ${COTA_SELECT} ${COTA_FROM}
      where t.tipocad = $1 and t.cdcad_id = $2 and t.is_deleted = 'f'
@@ -198,6 +221,7 @@ export async function saveCota(input: {
   createdBy?: string | null;
 }): Promise<CotaRow> {
   const key = parseKey(input);
+  await assertLusefinCadastro(key.tipocad, key.cdcadId);
   const renda = parseMoney(input.renda, "Renda");
   const parcela = parseMoney(input.parcela, "Parcela");
   const credito = parseMoney(input.credito, "Crédito");
@@ -206,7 +230,7 @@ export async function saveCota(input: {
 
   const active = await findActiveByGrupoCota(key.grupo, key.cota);
   if (active && !(active.tipocad === key.tipocad && active.cdcad_id === key.cdcadId)) {
-    throw new Error(conflictMessage(active));
+    throw new PortalHttpError(409, conflictMessage(active));
   }
 
   try {
@@ -259,7 +283,10 @@ export async function saveCota(input: {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     if (/cotas_grupo_cota_active_uidx/i.test(message)) {
-      throw new Error(`Grupo ${key.grupo} / cota ${key.cota} já cadastrados para outro titular.`);
+      throw new PortalHttpError(
+        409,
+        `Grupo ${key.grupo} / cota ${key.cota} já cadastrados para outro titular.`,
+      );
     }
     throw error;
   }
@@ -273,6 +300,7 @@ export async function inativarCota(input: {
   cota: unknown;
 }): Promise<boolean> {
   const key = parseKey(input);
+  await assertLusefinCadastro(key.tipocad, key.cdcadId);
   const rows = await sql<{ id: number }>(
     `update lusefin.cotas
      set is_deleted = 't'

@@ -1,4 +1,4 @@
-import { applyOptionalIndexes, databaseMode, sql } from "./db";
+import { applyOptionalIndexes, databaseMode, sql, withPortalSchema } from "./db";
 import {
   INSERT_COLUMNS,
   mapAnswersToReclamante,
@@ -61,14 +61,16 @@ export async function insertReclamante(
         : typeof answers.CPF === "string"
           ? answers.CPF
           : null;
-    const linked = await upsertCdpesAndLink(
-      "sfragaadv",
-      {
-        cpf,
-        nome: row.nome_completo,
-        celular: row.telefone,
-      },
-      `intake:${source}`,
+    const linked = await withPortalSchema("sfragaadv", () =>
+      upsertCdpesAndLink(
+        "sfragaadv",
+        {
+          cpf,
+          nome: row.nome_completo,
+          celular: row.telefone,
+        },
+        `intake:${source}`,
+      ),
     );
     cdpesId = linked.cdpesId;
   } catch (error) {
