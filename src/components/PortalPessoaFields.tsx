@@ -185,7 +185,7 @@ export function PortalPessoaFields({
         <input
           value={value.nome}
           onChange={(e) => set("nome", e.target.value)}
-          maxLength={40}
+          maxLength={150}
           disabled={disabled}
         />
       </label>
@@ -229,7 +229,7 @@ export function PortalPessoaFields({
         <input
           value={value.pai}
           onChange={(e) => set("pai", e.target.value)}
-          maxLength={40}
+          maxLength={150}
           disabled={disabled}
         />
       </label>
@@ -238,7 +238,7 @@ export function PortalPessoaFields({
         <input
           value={value.mae}
           onChange={(e) => set("mae", e.target.value)}
-          maxLength={40}
+          maxLength={150}
           disabled={disabled}
         />
       </label>
@@ -247,7 +247,7 @@ export function PortalPessoaFields({
         <input
           value={value.endlogr}
           onChange={(e) => set("endlogr", e.target.value)}
-          maxLength={20}
+          maxLength={150}
           disabled={disabled}
         />
       </label>
@@ -256,7 +256,7 @@ export function PortalPessoaFields({
         <input
           value={value.endnum}
           onChange={(e) => set("endnum", e.target.value)}
-          maxLength={10}
+          maxLength={20}
           disabled={disabled}
         />
       </label>
@@ -265,7 +265,7 @@ export function PortalPessoaFields({
         <input
           value={value.endcompl}
           onChange={(e) => set("endcompl", e.target.value)}
-          maxLength={10}
+          maxLength={100}
           disabled={disabled}
         />
       </label>
@@ -274,7 +274,7 @@ export function PortalPessoaFields({
         <input
           value={value.endbai}
           onChange={(e) => set("endbai", e.target.value)}
-          maxLength={20}
+          maxLength={100}
           disabled={disabled}
         />
       </label>
@@ -283,7 +283,7 @@ export function PortalPessoaFields({
         <input
           value={value.endcid}
           onChange={(e) => set("endcid", e.target.value)}
-          maxLength={30}
+          maxLength={100}
           disabled={disabled}
         />
       </label>
@@ -301,7 +301,7 @@ export function PortalPessoaFields({
         <input
           value={value.celular}
           onChange={(e) => set("celular", e.target.value)}
-          maxLength={20}
+          maxLength={30}
           disabled={disabled}
         />
       </label>
@@ -310,7 +310,7 @@ export function PortalPessoaFields({
         <input
           value={value.fone2}
           onChange={(e) => set("fone2", e.target.value)}
-          maxLength={20}
+          maxLength={30}
           disabled={disabled}
         />
       </label>
@@ -320,7 +320,7 @@ export function PortalPessoaFields({
           type="email"
           value={value.email}
           onChange={(e) => set("email", e.target.value)}
-          maxLength={40}
+          maxLength={150}
           disabled={disabled}
         />
       </label>
@@ -329,7 +329,7 @@ export function PortalPessoaFields({
         <input
           value={value.ocupacao}
           onChange={(e) => set("ocupacao", e.target.value)}
-          maxLength={20}
+          maxLength={120}
           disabled={disabled}
         />
       </label>

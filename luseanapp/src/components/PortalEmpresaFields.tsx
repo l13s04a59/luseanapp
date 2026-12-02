@@ -125,7 +125,7 @@ export function PortalEmpresaFields({
         <input
           value={value.contato_principal}
           onChange={(e) => set("contato_principal", e.target.value)}
-          maxLength={120}
+          maxLength={150}
           disabled={disabled}
         />
       </label>
@@ -134,7 +134,7 @@ export function PortalEmpresaFields({
         <input
           value={value.telefone}
           onChange={(e) => set("telefone", e.target.value)}
-          maxLength={20}
+          maxLength={30}
           disabled={disabled}
         />
       </label>
@@ -171,7 +171,7 @@ export function PortalEmpresaFields({
         <input
           value={value.end_complemento}
           onChange={(e) => set("end_complemento", e.target.value)}
-          maxLength={80}
+          maxLength={100}
           disabled={disabled}
         />
       </label>

@@ -125,7 +125,7 @@ function mapInput(input: CdpesInput) {
     }
     cpf = cpfRaw;
   }
-  const nome = trunc(input.nome, 40);
+  const nome = trunc(input.nome, 150);
   if (!nome && !cpf) {
     throw new Error("Informe ao menos nome ou CPF.");
   }
@@ -133,22 +133,22 @@ function mapInput(input: CdpesInput) {
     cpf,
     nome,
     dtnasc: normalizeDate(input.dtnasc ?? null),
-    pai: trunc(input.pai, 40),
-    mae: trunc(input.mae, 40),
-    endlogr: trunc(input.endlogr, 20),
-    endnum: trunc(input.endnum, 10),
-    endcompl: trunc(input.endcompl, 10),
-    endbai: trunc(input.endbai, 20),
-    endcid: trunc(input.endcid, 30),
+    pai: trunc(input.pai, 150),
+    mae: trunc(input.mae, 150),
+    endlogr: trunc(input.endlogr, 150),
+    endnum: trunc(input.endnum, 20),
+    endcompl: trunc(input.endcompl, 100),
+    endbai: trunc(input.endbai, 100),
+    endcid: trunc(input.endcid, 100),
     enduf: trunc(input.enduf, 2),
-    email: trunc(input.email, 40),
-    celular: trunc(input.celular, 20),
-    fone2: trunc(input.fone2, 20),
+    email: trunc(input.email, 150),
+    celular: trunc(input.celular, 30),
+    fone2: trunc(input.fone2, 30),
     redsoc: normalizeRedsoc(input.redsoc ?? null),
     sexo: normalizeSexo(input.sexo ?? null),
     escolar: normalizeEscolar(input.escolar ?? null),
     estciv: normalizeEstciv(input.estciv ?? null),
-    ocupacao: trunc(input.ocupacao, 20),
+    ocupacao: trunc(input.ocupacao, 120),
   };
 }
 
