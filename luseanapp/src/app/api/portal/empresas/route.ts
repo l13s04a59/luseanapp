@@ -7,6 +7,7 @@ import {
   softDeleteEmpresaLink,
   upsertCdempAndLink,
 } from "@/lib/empresa";
+import { LUSEFIN_NO_LINK_MESSAGE } from "@/lib/lusefin-api";
 import { requirePortalApiSession } from "@/lib/portal-api-auth";
 
 export const runtime = "nodejs";
@@ -17,6 +18,13 @@ export async function GET(request: Request) {
   const auth = await requirePortalApiSession(request);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
+  if (auth.schema === "lusefin") {
+    return NextResponse.json(
+      { error: LUSEFIN_NO_LINK_MESSAGE },
+      { status: 403 },
+    );
   }
 
   try {
@@ -38,6 +46,13 @@ export async function POST(request: Request) {
   const auth = await requirePortalApiSession(request);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
+  if (auth.schema === "lusefin") {
+    return NextResponse.json(
+      { error: LUSEFIN_NO_LINK_MESSAGE },
+      { status: 403 },
+    );
   }
 
   const parsed = await readJsonBodyLimited<{

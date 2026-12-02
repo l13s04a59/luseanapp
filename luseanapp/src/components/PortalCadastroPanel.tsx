@@ -16,6 +16,7 @@ import {
   pessoaFormFromRecord,
   pessoaFormToInput,
   PortalPessoaFields,
+  usePessoaLookups,
   type PessoaFormState,
 } from "./PortalPessoaFields";
 import {
@@ -38,9 +39,7 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
   const [tab, setTab] = useState<Tab>("pessoas");
   const [pessoas, setPessoas] = useState<LinkedPessoa[]>([]);
   const [empresas, setEmpresas] = useState<LinkedEmpresa[]>([]);
-  const [escolarOptions, setEscolarOptions] = useState<
-    { id: number; escol: string }[]
-  >([]);
+  const { escolarOptions, estcivOptions } = usePessoaLookups();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,10 +72,9 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
     setLoading(true);
     setError(null);
     try {
-      const [pRes, eRes, escRes] = await Promise.all([
+      const [pRes, eRes] = await Promise.all([
         fetch("/api/portal/pessoas", { cache: "no-store" }),
         fetch("/api/portal/empresas", { cache: "no-store" }),
-        fetch("/api/portal/lookups/escolar", { cache: "no-store" }),
       ]);
       const pData = (await pRes.json()) as {
         ok?: boolean;
@@ -88,10 +86,6 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
         error?: string;
         empresas?: LinkedEmpresa[];
       };
-      const escData = (await escRes.json()) as {
-        ok?: boolean;
-        items?: { id: number; escol: string }[];
-      };
       if (!pRes.ok || !pData.ok) {
         throw new Error(pData.error || "Falha ao carregar pessoas.");
       }
@@ -100,9 +94,6 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
       }
       setPessoas(pData.pessoas ?? []);
       setEmpresas(eData.empresas ?? []);
-      if (escRes.ok && escData.ok) {
-        setEscolarOptions(escData.items ?? []);
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao carregar.");
     } finally {
@@ -533,6 +524,7 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
                 value={pessoaForm}
                 onChange={setPessoaForm}
                 escolarOptions={escolarOptions}
+                estcivOptions={estcivOptions}
                 disabled={saving}
               />
               {pModo === "alteracao" ? (
@@ -612,12 +604,12 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
                   setEModo("idle");
                 }}
               >
-                <option value="nome_fantasia">Nome fantasia (softseek)</option>
+                <option value="nome_fantasia">Nome fantasia / razão social (softseek)</option>
                 <option value="cnpj">CNPJ</option>
               </select>
             </label>
             <label>
-              {eBy === "cnpj" ? "CNPJ" : "Nome fantasia"}
+              {eBy === "cnpj" ? "CNPJ" : "Nome fantasia ou razão social"}
               <input
                 value={eQ}
                 onChange={(e) => {

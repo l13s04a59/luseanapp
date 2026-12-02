@@ -14,3 +14,6 @@ export function requireLusefinSession(
   }
   return auth;
 }
+
+export const LUSEFIN_NO_LINK_MESSAGE =
+  "LUSEAN FINANÇAS não usa vínculo de pessoa/empresa — o vínculo é a cota.";
