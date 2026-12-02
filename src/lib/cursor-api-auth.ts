@@ -62,34 +62,64 @@ export function rateLimitIdentity(
   return null;
 }
 
-/** Reject oversized JSON bodies before parse. */
+/** Reject oversized JSON bodies before parse (enforced by UTF-8 byte count). */
 export async function readJsonBodyLimited<T>(
   request: Request,
   maxBytes: number,
 ): Promise<{ ok: true; body: T } | { ok: false; response: Response }> {
-  const contentLength = request.headers.get("content-length");
-  if (contentLength) {
-    const n = Number(contentLength);
-    if (Number.isFinite(n) && n > maxBytes) {
-      return {
-        ok: false,
-        response: NextResponse.json(
-          { error: "Payload grande demais." },
-          { status: 413 },
-        ),
-      };
-    }
-  }
-
-  const text = await request.text();
-  if (text.length > maxBytes) {
-    return {
-      ok: false,
+  const tooLarge = () =>
+    ({
+      ok: false as const,
       response: NextResponse.json(
         { error: "Payload grande demais." },
         { status: 413 },
       ),
-    };
+    });
+
+  const contentLength = request.headers.get("content-length");
+  if (contentLength) {
+    const n = Number(contentLength);
+    if (Number.isFinite(n) && n > maxBytes) {
+      return tooLarge();
+    }
+  }
+
+  let text: string;
+  if (request.body) {
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          total += value.byteLength;
+          if (total > maxBytes) {
+            await reader.cancel().catch(() => {});
+            return tooLarge();
+          }
+          chunks.push(value);
+        }
+      }
+    } catch {
+      return {
+        ok: false,
+        response: NextResponse.json({ error: "Corpo da requisição inválido." }, { status: 400 }),
+      };
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    text = new TextDecoder("utf-8").decode(merged);
+  } else {
+    text = await request.text();
+    if (Buffer.byteLength(text, "utf8") > maxBytes) {
+      return tooLarge();
+    }
   }
 
   try {

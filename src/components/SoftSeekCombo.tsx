@@ -56,9 +56,20 @@ export function SoftSeekCombo({
 
   if (!open) return null;
 
+  function handleComboKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      onClose();
+    }
+  }
+
   if (options.length === 0) {
     return (
-      <div className="softseek-combo" role="status">
+      <div
+        className="softseek-combo"
+        role="status"
+        onKeyDown={handleComboKeyDown}
+      >
         <p className="softseek-empty">
           {emptyHint ?? "Nenhum registro encontrado."}
         </p>
@@ -68,7 +79,7 @@ export function SoftSeekCombo({
   }
 
   return (
-    <div className="softseek-combo">
+    <div className="softseek-combo" onKeyDown={handleComboKeyDown}>
       <ul
         ref={listRef}
         id={listId}

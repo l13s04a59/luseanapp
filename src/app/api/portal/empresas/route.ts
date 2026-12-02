@@ -4,11 +4,14 @@ import { withPortalSchema } from "@/lib/db";
 import {
   getEmpresaById,
   listLinkedEmpresas,
+  saveEmpresaById,
   softDeleteEmpresaLink,
   upsertCdempAndLink,
+  type CdempInput,
 } from "@/lib/empresa";
 import { LUSEFIN_NO_LINK_MESSAGE } from "@/lib/lusefin-api";
 import { requirePortalApiSession } from "@/lib/portal-api-auth";
+import { portalErrorStatus } from "@/lib/portal-errors";
 
 export const runtime = "nodejs";
 
@@ -105,43 +108,66 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: true, unlinked: id, deleted: true });
       }
 
+      const fields: CdempInput = {
+        razao_social: body.razao_social,
+        nome_fantasia: body.nome_fantasia,
+        cnpj: body.cnpj,
+        segmento: body.segmento,
+        contato_principal: body.contato_principal,
+        telefone: body.telefone,
+        email: body.email,
+        end_logradouro: body.end_logradouro,
+        end_numero: body.end_numero,
+        end_complemento: body.end_complemento,
+        end_bairro: body.end_bairro,
+        end_cidade: body.end_cidade,
+        end_uf: body.end_uf,
+        end_cep: body.end_cep,
+        site: body.site,
+        inscricao_estadual: body.inscricao_estadual,
+        inscricao_municipal: body.inscricao_municipal,
+        observacoes: body.observacoes,
+      };
+
+      const cdempId = Number(body.cdemp_id);
+      if (Number.isInteger(cdempId) && cdempId > 0) {
+        const empresa = await saveEmpresaById(
+          auth.schema,
+          cdempId,
+          fields,
+          auth.session.login,
+        );
+        return NextResponse.json({
+          ok: true,
+          cdempId: empresa.cdemp_id,
+          empresa,
+          modo: "alteracao",
+          schema: auth.schema,
+        });
+      }
+
       const result = await upsertCdempAndLink(
         auth.schema,
-        {
-          razao_social: body.razao_social,
-          nome_fantasia: body.nome_fantasia,
-          cnpj: body.cnpj,
-          segmento: body.segmento,
-          contato_principal: body.contato_principal,
-          telefone: body.telefone,
-          email: body.email,
-          end_logradouro: body.end_logradouro,
-          end_numero: body.end_numero,
-          end_complemento: body.end_complemento,
-          end_bairro: body.end_bairro,
-          end_cidade: body.end_cidade,
-          end_uf: body.end_uf,
-          end_cep: body.end_cep,
-          site: body.site,
-          inscricao_estadual: body.inscricao_estadual,
-          inscricao_municipal: body.inscricao_municipal,
-          observacoes: body.observacoes,
-        },
+        fields,
         auth.session.login,
       );
 
-      const empresa = await getEmpresaById(result.cdempId);
+      const empresa = await getEmpresaById(auth.schema, result.cdempId);
       return NextResponse.json({
         ok: true,
         cdempId: result.cdempId,
         linked: result.linked,
         empresa,
+        modo: "alteracao",
         schema: auth.schema,
       });
     });
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Falha ao gravar empresa.";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: message },
+      { status: portalErrorStatus(error, 400) },
+    );
   }
 }
