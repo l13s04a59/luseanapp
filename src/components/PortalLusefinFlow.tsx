@@ -6,6 +6,7 @@ import type { CotaRow } from "@/lib/cota";
 import type { LinkedEmpresa } from "@/lib/empresa";
 import type { PessoaLookupMatch } from "@/lib/pessoa";
 import { PortalLusefinPremios } from "./PortalLusefinPremios";
+import { PortalLusefinResultado } from "./PortalLusefinResultado";
 import {
   emptyEmpresaForm,
   empresaFormFromRecord,
@@ -28,7 +29,7 @@ import {
 } from "./SoftSeekCombo";
 import { useHotkeys, YesNoPrompt } from "./YesNoPrompt";
 
-type View = "menu" | "cadastro" | "premios";
+type View = "menu" | "cadastro" | "premios" | "resultado";
 type Etapa = "tipo" | "busca" | "entidade" | "cota";
 type Tipo = "F" | "J";
 type Finish = "gravar" | "inativar" | "sair" | null;
@@ -182,6 +183,7 @@ export function PortalLusefinFlow() {
     {
       c: () => abrirMenu("cadastro"),
       p: () => abrirMenu("premios"),
+      r: () => abrirMenu("resultado"),
       s: () => setConfirmSair(true),
     },
     view === "menu" && !confirmSair,
@@ -507,13 +509,17 @@ export function PortalLusefinFlow() {
     return <PortalLusefinPremios onExit={() => abrirMenu("menu")} />;
   }
 
+  if (view === "resultado") {
+    return <PortalLusefinResultado onExit={() => abrirMenu("menu")} />;
+  }
+
   if (view === "menu") {
     return (
       <div className="portal-cadastro portal-lusefin">
         <header className="portal-cadastro-head">
           <h2 className="portal-data-title">LUSEAN FINANÇAS</h2>
           <p className="portal-data-hint">
-            Escolha uma opção (atalhos C, P e S).
+            Escolha uma opção (atalhos C, P, R e S).
           </p>
         </header>
         {error ? (
@@ -543,6 +549,13 @@ export function PortalLusefinFlow() {
               onClick={() => abrirMenu("premios")}
             >
               Prêmios (P)
+            </button>
+            <button
+              type="button"
+              className="portal-btn"
+              onClick={() => abrirMenu("resultado")}
+            >
+              Resultado / Consulta sorteio (R)
             </button>
             <button
               type="button"
