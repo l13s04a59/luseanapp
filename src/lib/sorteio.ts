@@ -175,3 +175,143 @@ export async function softDeleteSorteioConcurso(concurso: number): Promise<numbe
   );
   return rows.length;
 }
+
+/** Últimos 4 dígitos do número do prêmio (premio % 10000). */
+export function ultimos4(premio: number): number {
+  if (!Number.isFinite(premio) || !Number.isInteger(premio)) {
+    throw new Error("PREMIO inválido.");
+  }
+  return ((premio % 10000) + 10000) % 10000;
+}
+
+/** Distância entre os 4 últimos dígitos do prêmio e a cota do consorciado. */
+export function distanciaPremioCota(premio: number, cota: number): number {
+  return Math.abs(ultimos4(premio) - cota);
+}
+
+/** Título da listagem: RESULTADO DO SORTEIO DE COTAS PARA O DIA DD/MM/AAAA. */
+export function formatTituloResultado(dataYYYYMMDD: string): string {
+  const data = parseDate(dataYYYYMMDD);
+  const [y, m, d] = data.split("-");
+  return `RESULTADO DO SORTEIO DE COTAS PARA O DIA ${d}/${m}/${y}`;
+}
+
+export type ResultadoPremio = {
+  ordempr: number;
+  premio: number;
+  ultimos4: number;
+};
+
+export type ResultadoLinha = {
+  id: number;
+  tipocad: "F" | "J";
+  cdcad_id: number;
+  nome: string;
+  grupo: number;
+  cota: number;
+  /** Números sorteados (1º..5º), na ordem. */
+  premios: number[];
+  /** abs(ultimos4(premio_i) - cota) para i=1..5. */
+  distancias: number[];
+};
+
+export type ResultadoSorteio = {
+  titulo: string;
+  data: string;
+  concurso: number;
+  premios: ResultadoPremio[];
+  linhas: ResultadoLinha[];
+};
+
+/**
+ * Consulta resultado: prêmios do concurso em lusefin.sorteio + todas as cotas ativas,
+ * com distância abs(ultimos4(premio) - cota) por prêmio.
+ * A data informa só o título da listagem; a origem dos prêmios é o concurso.
+ */
+export async function listResultadoSorteio(input: {
+  data: unknown;
+  concurso: unknown;
+}): Promise<ResultadoSorteio> {
+  const data = parseDate(input.data);
+  const concurso = toPositiveInt(input.concurso, "CONCURSO");
+  const titulo = formatTituloResultado(data);
+
+  const premiosRows = await sql<SorteioRow>(
+    `select id, data::text as data, concurso, ordempr, premio,
+            grupo1, grupo2, grupo3, grupo4, grupo5
+     from lusefin.sorteio
+     where concurso = $1 and is_deleted = 'f'
+     order by ordempr`,
+    [concurso],
+  );
+
+  if (premiosRows.length === 0) {
+    throw new Error(`Concurso ${concurso} não encontrado.`);
+  }
+  if (premiosRows.length !== 5) {
+    throw new Error(
+      `Concurso ${concurso} incompleto: esperado 5 prêmios (ordempr 1..5), encontrado ${premiosRows.length}.`,
+    );
+  }
+  for (let i = 1; i <= 5; i++) {
+    if (premiosRows[i - 1]?.ordempr !== i) {
+      throw new Error(`Concurso ${concurso} incompleto: falta ORDEMPR ${i}.`);
+    }
+  }
+
+  const premios: ResultadoPremio[] = premiosRows.map((r) => ({
+    ordempr: r.ordempr,
+    premio: r.premio,
+    ultimos4: ultimos4(r.premio),
+  }));
+  const premioNums = premios.map((p) => p.premio);
+
+  type CotaNomeRow = {
+    id: number;
+    tipocad: "F" | "J";
+    cdcad_id: number;
+    grupo: number;
+    cota: number;
+    nome: string | null;
+  };
+
+  const cotas = await sql<CotaNomeRow>(
+    `select
+       t.id, t.tipocad, t.cdcad_id, t.grupo, t.cota,
+       case
+         when t.tipocad = 'F' then p.nome
+         else coalesce(e.nome_fantasia, e.razao_social)
+       end as nome
+     from lusefin.cotas t
+     left join public.cdpes p
+       on t.tipocad = 'F' and p.id = t.cdcad_id and p.owner_schema = 'lusefin'
+     left join public.cdemp e
+       on t.tipocad = 'J' and e.id = t.cdcad_id and e.owner_schema = 'lusefin'
+     where t.is_deleted = 'f'
+     order by
+       lower(
+         coalesce(
+           case
+             when t.tipocad = 'F' then p.nome
+             else coalesce(e.nome_fantasia, e.razao_social)
+           end,
+           ''
+         )
+       ) asc,
+       t.grupo asc,
+       t.cota asc`,
+  );
+
+  const linhas: ResultadoLinha[] = cotas.map((c) => ({
+    id: c.id,
+    tipocad: c.tipocad,
+    cdcad_id: c.cdcad_id,
+    nome: (c.nome?.trim() || "(sem nome)"),
+    grupo: c.grupo,
+    cota: c.cota,
+    premios: premioNums,
+    distancias: premioNums.map((premio) => distanciaPremioCota(premio, c.cota)),
+  }));
+
+  return { titulo, data, concurso, premios, linhas };
+}
