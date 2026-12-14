@@ -988,6 +988,25 @@ a {
   width: min(52rem, 100%);
 }
 
+.portal-menu-groups {
+  display: grid;
+  gap: 0.85rem;
+  margin: 0 0 1rem;
+}
+
+.portal-menu-group-label {
+  margin: 0 0 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.portal-menu-group .portal-tabs {
+  margin: 0;
+}
+
 .portal-btn-secondary {
   background: transparent !important;
   color: var(--ink) !important;

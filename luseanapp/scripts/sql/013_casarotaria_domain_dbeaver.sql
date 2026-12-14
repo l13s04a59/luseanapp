@@ -1,3 +1,8 @@
+-- Script DBeaver (manual) — equivalente a migrations/013_casarotaria_domain.sql
+-- Idempotente. Não dropa casarotaria.pessoa/empresa. Seeds: 4 clubes (INT/UNI/LAJ/ENG).
+-- Aplique em uma única execução (BEGIN implícito do cliente ou rode o arquivo inteiro).
+-- RLS: o script chama set_config('app.portal_schema','casarotaria', true) antes dos seeds.
+
 -- Casa Rotária (escopo A): clube, associado, familiar, infobanc, agenda.
 -- Soft-delete is_deleted ('t'|'f') + *_aud + RLS (app.portal_schema = 'casarotaria').
 -- Does NOT drop or alter casarotaria.pessoa / casarotaria.empresa.
