@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { PortalCadastroPanel } from "@/components/PortalCadastroPanel";
+import { PortalCasarotariaPanel } from "@/components/PortalCasarotariaPanel";
 import { PortalLogoutButton } from "@/components/PortalLogoutButton";
 import { PortalLusefinFlow } from "@/components/PortalLusefinFlow";
 import { SfragaOverviewPanel } from "@/components/SfragaOverviewPanel";
@@ -50,6 +51,8 @@ export default async function PortalSchemaPage({ params }: PageProps) {
 
         {schema.id === "lusefin" ? (
           <PortalLusefinFlow />
+        ) : schema.id === "casarotaria" ? (
+          <PortalCasarotariaPanel />
         ) : (
           <PortalCadastroPanel schema={schema.id} schemaLabel={schema.label} />
         )}

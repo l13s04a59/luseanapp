@@ -159,12 +159,16 @@ export function usePessoaLookups(): {
   return { escolarOptions, estcivOptions };
 }
 
+export type SexoOption = "M" | "F" | "O";
+
 type Props = {
   value: PessoaFormState;
   onChange: (next: PessoaFormState) => void;
   escolarOptions: EscolarOption[];
   estcivOptions?: EstcivOption[];
   disabled?: boolean;
+  /** Default M|F|O. Casa Rotária passa só M|F. */
+  sexoOptions?: SexoOption[];
 };
 
 export function PortalPessoaFields({
@@ -173,6 +177,7 @@ export function PortalPessoaFields({
   escolarOptions,
   estcivOptions = [],
   disabled,
+  sexoOptions = ["M", "F", "O"],
 }: Props) {
   function set<K extends keyof PessoaFormState>(key: K, v: PessoaFormState[K]) {
     onChange({ ...value, [key]: v });
@@ -219,9 +224,11 @@ export function PortalPessoaFields({
           disabled={disabled}
         >
           <option value="">—</option>
-          <option value="M">M</option>
-          <option value="F">F</option>
-          <option value="O">O</option>
+          {sexoOptions.map((opt) => (
+            <option key={opt} value={opt}>
+              {opt}
+            </option>
+          ))}
         </select>
       </label>
       <label className="portal-login-field">
