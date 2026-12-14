@@ -34,6 +34,63 @@ export type FamiliarTipo = (typeof FAMILIAR_TIPOS)[number];
 export const AGENDA_STATUS = ["agendado", "cancelado"] as const;
 export type AgendaStatus = (typeof AGENDA_STATUS)[number];
 
+export const CONTA_TIPOS = ["banco", "caixa"] as const;
+export type ContaTipo = (typeof CONTA_TIPOS)[number];
+
+export const LANCAMENTO_TIPOS = ["entrada", "saida"] as const;
+export type LancamentoTipo = (typeof LANCAMENTO_TIPOS)[number];
+
+export const DOACAO_TIPOS = ["material", "mao_de_obra"] as const;
+export type DoacaoTipo = (typeof DOACAO_TIPOS)[number];
+
+export function parseContaTipo(value: unknown): ContaTipo {
+  const s = String(value ?? "").trim().toLowerCase();
+  if ((CONTA_TIPOS as readonly string[]).includes(s)) return s as ContaTipo;
+  throw new Error("Tipo de conta inválido (banco ou caixa).");
+}
+
+export function parseLancamentoTipo(value: unknown): LancamentoTipo {
+  const s = String(value ?? "").trim().toLowerCase();
+  if ((LANCAMENTO_TIPOS as readonly string[]).includes(s))
+    return s as LancamentoTipo;
+  throw new Error("Tipo de lançamento inválido (entrada ou saida).");
+}
+
+export function parseDoacaoTipo(value: unknown): DoacaoTipo {
+  const s = String(value ?? "").trim().toLowerCase();
+  if ((DOACAO_TIPOS as readonly string[]).includes(s)) return s as DoacaoTipo;
+  throw new Error("Tipo de doação inválido (material ou mao_de_obra).");
+}
+
+/** Required money: rejects empty; max numeric(14,2). */
+export function parseRequiredMoney(value: unknown, label: string): string {
+  if (value === null || value === undefined || String(value).trim() === "") {
+    throw new Error(`${label} é obrigatório.`);
+  }
+  let s = String(value).trim().replace(/\s/g, "").replace(/^R\$/i, "");
+  if (s.includes(",")) {
+    s = s.replace(/\./g, "").replace(",", ".");
+  }
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) {
+    throw new Error(
+      `${label} inválido (use valor ≥ 0 com até 2 casas decimais).`,
+    );
+  }
+  const n = Number(s);
+  if (!Number.isFinite(n) || n >= 1e12) {
+    throw new Error(`${label} fora do limite permitido.`);
+  }
+  return n.toFixed(2);
+}
+
+/** Optional money; empty → null. */
+export function parseOptionalMoney(value: unknown, label: string): string | null {
+  if (value === null || value === undefined || String(value).trim() === "") {
+    return null;
+  }
+  return parseRequiredMoney(value, label);
+}
+
 export function parseTfFlag(value: unknown, label: string, defaultVal: "t" | "f" = "t"): "t" | "f" {
   if (value === null || value === undefined || value === "") return defaultVal;
   if (typeof value === "boolean") return value ? "t" : "f";

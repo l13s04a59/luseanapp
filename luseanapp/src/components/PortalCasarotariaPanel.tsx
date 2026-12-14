@@ -12,11 +12,16 @@ import {
 import type { AgendaRow } from "@/lib/casarotaria-agenda";
 import type { AssociadoRow } from "@/lib/casarotaria-associado";
 import type { ClubeRow } from "@/lib/casarotaria-clube";
+import type { ContaRow } from "@/lib/casarotaria-conta";
+import type { DoacaoRow } from "@/lib/casarotaria-doacao";
 import type { FamiliarRow } from "@/lib/casarotaria-familiar";
 import type { InfobancRow } from "@/lib/casarotaria-infobanc";
+import type { LancamentoRow } from "@/lib/casarotaria-lancamento";
 import type { LinkedEmpresa } from "@/lib/empresa";
 import type { PessoaLookupMatch } from "@/lib/pessoa";
 import { PortalCadastroPanel } from "./PortalCadastroPanel";
+import { PortalCasarotariaDoacoes } from "./PortalCasarotariaDoacoes";
+import { PortalCasarotariaFinanceiro } from "./PortalCasarotariaFinanceiro";
 import {
   SoftSeekCombo,
   softSeekKeyDown,
@@ -28,8 +33,10 @@ type Tab =
   | "clubes"
   | "associados"
   | "familiares"
-  | "infobanc"
-  | "agenda";
+  | "agenda"
+  | "financeiro"
+  | "doacoes"
+  | "infobanc";
 
 type Modo = "idle" | "inclusao" | "alteracao" | "lista";
 
@@ -65,6 +72,10 @@ export function PortalCasarotariaPanel() {
   const [familiares, setFamiliares] = useState<FamiliarRow[]>([]);
   const [infobanc, setInfobanc] = useState<InfobancRow[]>([]);
   const [agenda, setAgenda] = useState<AgendaRow[]>([]);
+  const [contas, setContas] = useState<ContaRow[]>([]);
+  const [lancamentos, setLancamentos] = useState<LancamentoRow[]>([]);
+  const [liquido, setLiquido] = useState("0");
+  const [doacoes, setDoacoes] = useState<DoacaoRow[]>([]);
 
   const clearMsgs = () => {
     setError(null);
@@ -73,12 +84,15 @@ export function PortalCasarotariaPanel() {
 
   const loadDomain = useCallback(async () => {
     try {
-      const [c, a, f, i, g] = await Promise.all([
+      const [c, a, f, i, g, ct, ln, doa] = await Promise.all([
         fetch("/api/portal/casarotaria/clubes", { cache: "no-store" }),
         fetch("/api/portal/casarotaria/associados", { cache: "no-store" }),
         fetch("/api/portal/casarotaria/familiares", { cache: "no-store" }),
         fetch("/api/portal/casarotaria/infobanc", { cache: "no-store" }),
         fetch("/api/portal/casarotaria/agenda", { cache: "no-store" }),
+        fetch("/api/portal/casarotaria/contas", { cache: "no-store" }),
+        fetch("/api/portal/casarotaria/lancamentos", { cache: "no-store" }),
+        fetch("/api/portal/casarotaria/doacoes", { cache: "no-store" }),
       ]);
       const cj = (await c.json()) as { ok?: boolean; clubes?: ClubeRow[]; error?: string };
       const aj = (await a.json()) as {
@@ -101,6 +115,22 @@ export function PortalCasarotariaPanel() {
         agenda?: AgendaRow[];
         error?: string;
       };
+      const ctj = (await ct.json()) as {
+        ok?: boolean;
+        contas?: ContaRow[];
+        error?: string;
+      };
+      const lnj = (await ln.json()) as {
+        ok?: boolean;
+        lancamentos?: LancamentoRow[];
+        liquido?: string;
+        error?: string;
+      };
+      const doj = (await doa.json()) as {
+        ok?: boolean;
+        doacoes?: DoacaoRow[];
+        error?: string;
+      };
       if (!c.ok || !cj.ok) throw new Error(cj.error || "Falha ao carregar clubes.");
       if (!a.ok || !aj.ok)
         throw new Error(aj.error || "Falha ao carregar associados.");
@@ -109,11 +139,21 @@ export function PortalCasarotariaPanel() {
       if (!i.ok || !ij.ok)
         throw new Error(ij.error || "Falha ao carregar dados bancários.");
       if (!g.ok || !gj.ok) throw new Error(gj.error || "Falha ao carregar agenda.");
+      if (!ct.ok || !ctj.ok)
+        throw new Error(ctj.error || "Falha ao carregar contas.");
+      if (!ln.ok || !lnj.ok)
+        throw new Error(lnj.error || "Falha ao carregar lançamentos.");
+      if (!doa.ok || !doj.ok)
+        throw new Error(doj.error || "Falha ao carregar doações.");
       setClubes(cj.clubes ?? []);
       setAssociados(aj.associados ?? []);
       setFamiliares(fj.familiares ?? []);
       setInfobanc(ij.registros ?? []);
       setAgenda(gj.agenda ?? []);
+      setContas(ctj.contas ?? []);
+      setLancamentos(lnj.lancamentos ?? []);
+      setLiquido(lnj.liquido ?? "0");
+      setDoacoes(doj.doacoes ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao carregar.");
     }
@@ -123,14 +163,37 @@ export function PortalCasarotariaPanel() {
     if (tab !== "cadastro") void loadDomain();
   }, [tab, loadDomain]);
 
-  const tabs: { id: Tab; label: string }[] = [
+  const cadastroTabs: { id: Tab; label: string }[] = [
     { id: "cadastro", label: "Pessoas / Empresas" },
     { id: "clubes", label: "Clubes" },
     { id: "associados", label: "Associados" },
     { id: "familiares", label: "Familiares" },
-    { id: "infobanc", label: "Dados bancários" },
     { id: "agenda", label: "Agenda" },
   ];
+
+  const movimentosTabs: { id: Tab; label: string }[] = [
+    { id: "financeiro", label: "Financeiro" },
+    { id: "doacoes", label: "Doações" },
+    { id: "infobanc", label: "Dados Bancários" },
+  ];
+
+  function renderTabButton(t: { id: Tab; label: string }) {
+    return (
+      <button
+        key={t.id}
+        type="button"
+        role="tab"
+        aria-selected={tab === t.id}
+        className={`portal-tab${tab === t.id ? " is-active" : ""}`}
+        onClick={() => {
+          setTab(t.id);
+          clearMsgs();
+        }}
+      >
+        {t.label}
+      </button>
+    );
+  }
 
   return (
     <div className="portal-data portal-casarotaria">
@@ -139,22 +202,19 @@ export function PortalCasarotariaPanel() {
         Padrão chave → Inclusão/Alteração · soft-delete · softseek. Sexo M|F.
       </p>
 
-      <div className="portal-tabs" role="tablist" aria-label="Módulos Casa Rotária">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            className={`portal-tab${tab === t.id ? " is-active" : ""}`}
-            onClick={() => {
-              setTab(t.id);
-              clearMsgs();
-            }}
-          >
-            {t.label}
-          </button>
-        ))}
+      <div className="portal-menu-groups">
+        <div className="portal-menu-group" role="group" aria-label="Cadastros">
+          <p className="portal-menu-group-label">Cadastros</p>
+          <div className="portal-tabs" role="tablist">
+            {cadastroTabs.map(renderTabButton)}
+          </div>
+        </div>
+        <div className="portal-menu-group" role="group" aria-label="Movimentos">
+          <p className="portal-menu-group-label">Movimentos</p>
+          <div className="portal-tabs" role="tablist">
+            {movimentosTabs.map(renderTabButton)}
+          </div>
+        </div>
       </div>
 
       {error ? (
@@ -207,9 +267,10 @@ export function PortalCasarotariaPanel() {
         />
       ) : null}
 
-      {tab === "infobanc" ? (
-        <InfobancSection
-          registros={infobanc}
+      {tab === "agenda" ? (
+        <AgendaSection
+          clubes={clubes}
+          agenda={agenda}
           saving={saving}
           setSaving={setSaving}
           setError={setError}
@@ -218,10 +279,33 @@ export function PortalCasarotariaPanel() {
         />
       ) : null}
 
-      {tab === "agenda" ? (
-        <AgendaSection
-          clubes={clubes}
-          agenda={agenda}
+      {tab === "financeiro" ? (
+        <PortalCasarotariaFinanceiro
+          contas={contas}
+          lancamentos={lancamentos}
+          liquido={liquido}
+          saving={saving}
+          setSaving={setSaving}
+          setError={setError}
+          setOkMsg={setOkMsg}
+          onReload={loadDomain}
+        />
+      ) : null}
+
+      {tab === "doacoes" ? (
+        <PortalCasarotariaDoacoes
+          doacoes={doacoes}
+          saving={saving}
+          setSaving={setSaving}
+          setError={setError}
+          setOkMsg={setOkMsg}
+          onReload={loadDomain}
+        />
+      ) : null}
+
+      {tab === "infobanc" ? (
+        <InfobancSection
+          registros={infobanc}
           saving={saving}
           setSaving={setSaving}
           setError={setError}
