@@ -18,6 +18,7 @@ import {
   PortalPessoaFields,
   usePessoaLookups,
   type PessoaFormState,
+  type SexoOption,
 } from "./PortalPessoaFields";
 import {
   SoftSeekCombo,
@@ -33,9 +34,15 @@ type EmpresaBy = "nome_fantasia" | "cnpj";
 type Props = {
   schema: PortalSchemaId;
   schemaLabel: string;
+  /** Casa Rotária: só M|F. */
+  sexoOptions?: SexoOption[];
 };
 
-export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
+export function PortalCadastroPanel({
+  schema,
+  schemaLabel,
+  sexoOptions,
+}: Props) {
   const [tab, setTab] = useState<Tab>("pessoas");
   const [pessoas, setPessoas] = useState<LinkedPessoa[]>([]);
   const [empresas, setEmpresas] = useState<LinkedEmpresa[]>([]);
@@ -529,6 +536,7 @@ export function PortalCadastroPanel({ schema, schemaLabel }: Props) {
                 escolarOptions={escolarOptions}
                 estcivOptions={estcivOptions}
                 disabled={saving}
+                sexoOptions={sexoOptions}
               />
               {pModo === "alteracao" ? (
                 <label className="portal-excluir">

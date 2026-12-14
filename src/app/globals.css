@@ -960,6 +960,19 @@ a {
   margin-top: 0.35rem;
 }
 
+.portal-manut-key {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 0.85rem;
+  margin: 0 0 1rem;
+  align-items: end;
+}
+
+.portal-manut-key .portal-btn,
+.portal-manut-key .portal-btn-secondary {
+  justify-self: start;
+}
+
 .portal-manut-body {
   margin-top: 0.75rem;
 }
@@ -969,6 +982,10 @@ a {
   flex-wrap: wrap;
   gap: 0.65rem;
   margin-top: 0.85rem;
+}
+
+.portal-casarotaria {
+  width: min(52rem, 100%);
 }
 
 .portal-btn-secondary {
