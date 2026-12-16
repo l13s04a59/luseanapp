@@ -164,6 +164,55 @@ let local: Promise<PGlite> | undefined;
 let externalReady: Promise<pg.Pool> | undefined;
 let loggedSource: string | undefined;
 
+/** Same key as scripts/migrate.mjs — serializes appliers across processes. */
+const MIGRATION_ADVISORY_LOCK = 7272741;
+
+function pgErrorCode(error: unknown): string | undefined {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    return typeof code === "string" ? code : undefined;
+  }
+  return undefined;
+}
+
+function pgErrorConstraint(error: unknown): string | undefined {
+  if (typeof error === "object" && error !== null && "constraint" in error) {
+    const constraint = (error as { constraint?: unknown }).constraint;
+    return typeof constraint === "string" ? constraint : undefined;
+  }
+  return undefined;
+}
+
+/** True when INSERT into schema_migrations raced another applier (or DBeaver). */
+export function isSchemaMigrationsConflict(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  if (pgErrorConstraint(error) === "schema_migrations_pkey") return true;
+  if (
+    pgErrorCode(error) === "23505" &&
+    /schema_migrations/i.test(message)
+  ) {
+    return true;
+  }
+  return /duplicate key value violates unique constraint "schema_migrations_pkey"/i.test(
+    message,
+  );
+}
+
+/** Map raw PG migration bookkeeping noise to a stable portal-facing Error. */
+export function formatMigrationError(error: unknown): Error {
+  if (isSchemaMigrationsConflict(error)) {
+    return new Error(
+      "Esquema do banco já atualizado. Recarregue a página.",
+    );
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  const firstLine = message.split("\n")[0]?.trim() || message;
+  if (/schema_migrations|migrat/i.test(firstLine)) {
+    return new Error(`Falha ao aplicar migrações do banco: ${firstLine}`);
+  }
+  return error instanceof Error ? error : new Error(message);
+}
+
 async function getExternalPool(): Promise<pg.Pool> {
   const resolved = resolveDatabaseUrl();
   if (!resolved) {
@@ -193,7 +242,14 @@ async function getExternalPool(): Promise<pg.Pool> {
           `Falha ao conectar no Postgres (source=${resolved.source} host=${resolved.host}): host inacessível ou inexistente. Confira LUSEAN_URL.`,
         );
       }
-      throw error;
+      // Already-applied bookkeeping must not poison the pool or Pessoas UI.
+      if (isSchemaMigrationsConflict(error)) {
+        console.warn(
+          "[db] schema_migrations conflict during ensure; treating as applied",
+        );
+        return pool;
+      }
+      throw formatMigrationError(error);
     }
     return pool;
   })().catch((error: unknown) => {
@@ -206,12 +262,17 @@ async function getExternalPool(): Promise<pg.Pool> {
 
 async function ensureExternalMigrations(db: pg.Pool): Promise<void> {
   const client = await db.connect();
+  let locked = false;
   try {
+    await client.query("set lock_timeout = '60s'");
+    await client.query(`select pg_advisory_lock(${MIGRATION_ADVISORY_LOCK})`);
+    locked = true;
     await client.query("create schema if not exists sfragaadv");
     await client.query("set search_path to sfragaadv, public");
     await client.query(
       "create table if not exists sfragaadv.schema_migrations (name text primary key, applied_at timestamptz not null default now())",
     );
+    // Re-read under the lock so concurrent boot / DBeaver cannot race INSERT.
     const done = new Set(
       (await client.query("select name from sfragaadv.schema_migrations")).rows.map(
         (r: { name: string }) => r.name,
@@ -228,16 +289,27 @@ async function ensureExternalMigrations(db: pg.Pool): Promise<void> {
       try {
         await client.query(sqlText);
         await client.query(
-          "insert into sfragaadv.schema_migrations (name) values ($1)",
+          "insert into sfragaadv.schema_migrations (name) values ($1) on conflict do nothing",
           [file],
         );
         await client.query("commit");
       } catch (error) {
         await client.query("rollback");
-        throw error;
+        if (isSchemaMigrationsConflict(error)) {
+          console.warn(
+            `[db] migration ${file} already recorded in schema_migrations; skipping`,
+          );
+          continue;
+        }
+        throw formatMigrationError(error);
       }
     }
   } finally {
+    if (locked) {
+      await client
+        .query(`select pg_advisory_unlock(${MIGRATION_ADVISORY_LOCK})`)
+        .catch(() => undefined);
+    }
     client.release();
   }
 }
