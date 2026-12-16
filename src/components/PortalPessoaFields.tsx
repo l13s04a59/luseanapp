@@ -170,7 +170,10 @@ export type SexoOption = "M" | "F" | "O";
 
 type Props = {
   value: PessoaFormState;
-  onChange: (next: PessoaFormState) => void;
+  /** Prefer React setState so updates can be functional (avoids lost fields on autofill/batch). */
+  onChange: (
+    next: PessoaFormState | ((prev: PessoaFormState) => PessoaFormState),
+  ) => void;
   escolarOptions: EscolarOption[];
   estcivOptions?: EstcivOption[];
   disabled?: boolean;
@@ -187,7 +190,7 @@ export function PortalPessoaFields({
   sexoOptions = ["M", "F", "O"],
 }: Props) {
   function set<K extends keyof PessoaFormState>(key: K, v: PessoaFormState[K]) {
-    onChange({ ...value, [key]: v });
+    onChange((prev) => ({ ...prev, [key]: v }));
   }
 
   return (

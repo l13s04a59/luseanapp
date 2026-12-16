@@ -1399,6 +1399,62 @@ a {
   background: #0a4d33;
 }
 
+.cr-pessoas-search {
+  display: grid;
+  grid-template-columns: minmax(8rem, 11rem) minmax(12rem, 1fr);
+  gap: 0.65rem 0.85rem;
+  align-items: end;
+  margin: 0 0 0.75rem;
+}
+
+.cr-pessoas-search-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: rgba(12, 28, 36, 0.72);
+}
+
+.cr-pessoas-search-field select,
+.cr-pessoas-search-field input {
+  font: inherit;
+  font-weight: 500;
+  color: #1a2a33;
+  border: 1px solid rgba(12, 28, 36, 0.18);
+  border-radius: 0.45rem;
+  padding: 0.5rem 0.65rem;
+  background: #fff;
+}
+
+.cr-pessoas-search-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: rgba(12, 28, 36, 0.58);
+}
+
+@media (max-width: 640px) {
+  .cr-pessoas-search {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cr-row-active td {
+  background: rgba(12, 110, 72, 0.12);
+}
+
+.cr-row-novo td {
+  font-size: 0.95rem;
+}
+
+.cr-row-novo-hint {
+  font-weight: 500;
+  color: rgba(12, 28, 36, 0.55);
+  font-size: 0.8rem;
+}
+
 .cr-table-wrap {
   overflow-x: auto;
 }
