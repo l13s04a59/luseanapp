@@ -269,6 +269,9 @@ async function updateCdpesFull(
   cdpesId: number,
   m: ReturnType<typeof mapInput>,
 ): Promise<boolean> {
+  // Persist every mapped form field onto the tenant-owned row. Non-null values
+  // always win; null keeps prior value (except escolar/estciv which may clear).
+  // Never touches rows of another owner_schema (WHERE owner_schema = $2).
   const rows = await sql<{ id: number }>(
     `update public.cdpes set
        cpf = coalesce($3, cpf),
@@ -323,7 +326,9 @@ async function updateCdpesFull(
 
 /**
  * Upsert public.cdpes scoped to caller's schema (by CPF when present; otherwise insert).
- * Never reads or overwrites rows owned by another schema; unique CPF collision → 409 without leaking data.
+ * Same CPF under another owner_schema is ignored — a new tenant-owned row is inserted
+ * with the form payload (no cross-tenant steal). Within this owner_schema, CPF match
+ * updates that row instead of creating a second stub. Unique collision in-schema → 409.
  * Never soft-deletes public.cdpes and never touches schema link tables.
  */
 export async function upsertCdpes(
@@ -349,6 +354,7 @@ export async function upsertCdpes(
     }
 
     if (cdpesId === undefined) {
+      // Insert tenant-owned row even when the same CPF exists under another schema.
       const inserted = await sql<{ id: number }>(
         `insert into public.cdpes (
            cpf, nome, dtnasc, pai, mae, endlogr, endnum, endcompl, endbai, endcid, enduf, cep,
@@ -490,9 +496,10 @@ export async function countLinkedPessoas(schema: string): Promise<number | null>
 }
 
 /**
- * Tenant-scoped person lookup: CPF exact or nome softseek (ILIKE).
+ * Tenant-scoped person lookup: CPF exact (digits-only) or nome softseek (ILIKE).
  * Only returns rows authorized to `schema` (lusefin: owner_schema='lusefin';
  * sfragaadv/casarotaria: active link in `{schema}.pessoa` + owner_schema=schema).
+ * Empty-q listing is handled by GET /api/portal/pessoas (listLinkedPessoas), not here.
  */
 export async function lookupPessoa(
   schema: string,
@@ -516,6 +523,7 @@ export async function lookupPessoa(
       : `from ${schema}.pessoa l join public.cdpes c on c.id = l.cdpes_id and l.is_deleted = 'f'`;
 
   if (input.by === "cpf") {
+    // Strip mask; match digits-only cpf on tenant-owned linked rows.
     const cpf = requireValidCpf(q);
     const rows = await sql<PessoaLookupMatch>(
       `select ${CDPES_SELECT}
@@ -571,7 +579,13 @@ export async function getPessoaById(
   return rows[0] ? normalizeLinkedPessoa(rows[0]) : null;
 }
 
-/** Update existing cdpes by id only if actively linked & owned by caller's schema. */
+/**
+ * Update existing cdpes by id only if actively linked & owned by caller's schema.
+ * When the form CPF already exists on another row of the same owner_schema, update
+ * that row (and its vínculo) instead of creating a duplicate / colliding stub.
+ * Soft-deletes the edited stub's vínculo when consolidating; never touches public.cdpes
+ * of another schema and never soft-deletes public.cdpes.
+ */
 export async function savePessoaById(
   schema: string,
   cdpesId: number,
@@ -592,8 +606,43 @@ export async function savePessoaById(
     );
   }
   const by = trunc(createdBy, 80);
-  const row = await saveCdpesById(schema, cdpesId, input);
-  await ensurePessoaLink(schema, cdpesId, by);
+  const m = mapInput(input);
+  let targetId = cdpesId;
+
+  if (m.cpf) {
+    const byCpf = await sql<{ id: number }>(
+      `select id from public.cdpes
+       where cpf = $1 and owner_schema = $2 and is_deleted = 'f'
+       limit 1`,
+      [m.cpf, schema],
+    );
+    const existingId = byCpf[0]?.id;
+    if (existingId && existingId !== cdpesId) {
+      targetId = existingId;
+      await softDeletePessoaLink(schema, cdpesId);
+    }
+  }
+
+  try {
+    const updated = await updateCdpesFull(schema, targetId, m);
+    if (!updated) {
+      throw new PortalHttpError(
+        403,
+        "Pessoa não encontrada ou sem permissão neste ambiente.",
+      );
+    }
+  } catch (error) {
+    return friendlyCdpesError(error);
+  }
+
+  await ensurePessoaLink(schema, targetId, by);
+  const row = await getPessoaById(schema, targetId);
+  if (!row) {
+    throw new PortalHttpError(
+      403,
+      "Pessoa não encontrada ou sem permissão neste ambiente.",
+    );
+  }
   return row;
 }
 

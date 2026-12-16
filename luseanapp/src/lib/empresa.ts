@@ -148,7 +148,9 @@ function friendlyCdempError(error: unknown): never {
 
 /**
  * Upsert public.cdemp by CNPJ scoped to caller's schema.
- * Never reads or overwrites rows owned by another schema; unique CNPJ collision → 409 without leaking data.
+ * Same CNPJ under another owner_schema is ignored — a new tenant-owned row is
+ * inserted with the form payload (no cross-tenant steal). Within this
+ * owner_schema, CNPJ match updates that row. Unique collision in-schema → 409.
  * Never soft-deletes public.cdemp and never touches schema link tables.
  */
 export async function upsertCdemp(
@@ -332,7 +334,12 @@ export async function saveCdempById(
   return row;
 }
 
-/** Update existing cdemp by id only if actively linked & owned by caller's schema. */
+/**
+ * Update existing cdemp by id only if actively linked & owned by caller's schema.
+ * When the form CNPJ already exists on another row of the same owner_schema, update
+ * that row (and its vínculo) instead of colliding with a stub. Soft-deletes the
+ * edited stub's vínculo when consolidating; never soft-deletes public.cdemp.
+ */
 export async function saveEmpresaById(
   schema: string,
   cdempId: number,
@@ -353,8 +360,23 @@ export async function saveEmpresaById(
     );
   }
   const by = trunc(createdBy, 80);
-  const row = await saveCdempById(schema, cdempId, input);
-  await ensureEmpresaLink(schema, cdempId, by);
+  const f = mapCdempInput(input);
+  let targetId = cdempId;
+
+  const byCnpj = await sql<{ id: number }>(
+    `select id from public.cdemp
+     where cnpj = $1 and owner_schema = $2 and is_deleted = 'f'
+     limit 1`,
+    [f.cnpj, schema],
+  );
+  const existingId = byCnpj[0]?.id;
+  if (existingId && existingId !== cdempId) {
+    targetId = existingId;
+    await softDeleteEmpresaLink(schema, cdempId);
+  }
+
+  const row = await saveCdempById(schema, targetId, input);
+  await ensureEmpresaLink(schema, targetId, by);
   return row;
 }
 
