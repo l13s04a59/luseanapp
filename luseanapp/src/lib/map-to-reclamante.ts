@@ -1,3 +1,4 @@
+import { parseFlexibleDate } from "./br-date";
 import type { Answers, FormSource } from "./form-types";
 import { asMulti, isSim } from "./options";
 
@@ -29,9 +30,12 @@ function numericOrNull(v: unknown): number | null {
 function dateOrNull(v: unknown): string | null {
   const s = textOrNull(v);
   if (!s) return null;
-  // already ISO yyyy-mm-dd from date input
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  return null;
+  try {
+    // ISO from legacy date inputs or dd/mm/aaaa from BR text fields.
+    return parseFlexibleDate(s, "Data");
+  } catch {
+    return null;
+  }
 }
 
 function textArrayOrNull(v: unknown): string[] | null {

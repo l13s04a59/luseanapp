@@ -2,6 +2,7 @@
 
 import { Fragment, useState, type FormEvent } from "react";
 import type { ResultadoLinha, ResultadoPremio } from "@/lib/sorteio";
+import { PortalDateInput } from "./PortalDateInput";
 
 type Props = {
   onExit: () => void;
@@ -96,10 +97,9 @@ export function PortalLusefinResultado({ onExit }: Props) {
         <form className="portal-form-grid" onSubmit={consultar}>
           <label className="portal-login-field">
             Data do sorteio
-            <input
-              type="date"
+            <PortalDateInput
               value={data}
-              onChange={(e) => setData(e.target.value)}
+              onChange={setData}
               required
               disabled={busy}
             />

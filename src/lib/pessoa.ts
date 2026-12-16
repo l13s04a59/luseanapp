@@ -1,3 +1,4 @@
+import { parseFlexibleDate } from "./br-date";
 import { isValidCpf, requireValidCpf } from "./br-docs";
 import { sql } from "./db";
 import { PortalHttpError } from "./portal-errors";
@@ -17,6 +18,7 @@ export type CdpesInput = {
   endbai?: string | null;
   endcid?: string | null;
   enduf?: string | null;
+  cep?: string | null;
   email?: string | null;
   celular?: string | null;
   fone2?: string | null;
@@ -40,6 +42,7 @@ export type LinkedPessoa = {
   endbai: string | null;
   endcid: string | null;
   enduf: string | null;
+  cep: string | null;
   email: string | null;
   celular: string | null;
   fone2: string | null;
@@ -54,7 +57,7 @@ export type PessoaLookupMatch = LinkedPessoa;
 
 const CDPES_SELECT = `
   c.id as cdpes_id, c.cpf, c.nome, c.dtnasc::text as dtnasc,
-  c.pai, c.mae, c.endlogr, c.endnum, c.endcompl, c.endbai, c.endcid, c.enduf,
+  c.pai, c.mae, c.endlogr, c.endnum, c.endcompl, c.endbai, c.endcid, c.enduf, c.cep,
   c.email, c.celular, c.fone2, c.redsoc, c.sexo, c.escolar, c.estciv, c.ocupacao
 `;
 
@@ -93,13 +96,16 @@ function normalizeEstciv(value: number | string | null | undefined): number | nu
 }
 
 function normalizeDate(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const s = String(value).trim();
-  if (!s) return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) {
-    throw new Error("Data de nascimento inválida (use YYYY-MM-DD).");
+  return parseFlexibleDate(value, "Data de nascimento");
+}
+
+function normalizeCep(value: string | null | undefined): string | null {
+  const d = digitsOnly(value);
+  if (!d) return null;
+  if (d.length !== 8) {
+    throw new Error("CEP deve ter 8 dígitos.");
   }
-  return s;
+  return d;
 }
 
 function normalizeRedsoc(value: string | null | undefined): unknown | null {
@@ -141,6 +147,7 @@ function mapInput(input: CdpesInput) {
     endbai: trunc(input.endbai, 100),
     endcid: trunc(input.endcid, 100),
     enduf: trunc(input.enduf, 2),
+    cep: normalizeCep(input.cep ?? null),
     email: trunc(input.email, 150),
     celular: trunc(input.celular, 30),
     fone2: trunc(input.fone2, 30),
@@ -216,14 +223,15 @@ async function updateCdpesFull(
        endbai = coalesce($11, endbai),
        endcid = coalesce($12, endcid),
        enduf = coalesce($13, enduf),
-       email = coalesce($14, email),
-       celular = coalesce($15, celular),
-       fone2 = coalesce($16, fone2),
-       redsoc = coalesce($17::jsonb, redsoc),
-       sexo = coalesce($18, sexo),
-       escolar = $19,
-       estciv = $20,
-       ocupacao = coalesce($21, ocupacao)
+       cep = coalesce($14, cep),
+       email = coalesce($15, email),
+       celular = coalesce($16, celular),
+       fone2 = coalesce($17, fone2),
+       redsoc = coalesce($18::jsonb, redsoc),
+       sexo = coalesce($19, sexo),
+       escolar = $20,
+       estciv = $21,
+       ocupacao = coalesce($22, ocupacao)
      where id = $1 and owner_schema = $2 and is_deleted = 'f'
      returning id`,
     [
@@ -240,6 +248,7 @@ async function updateCdpesFull(
       m.endbai,
       m.endcid,
       m.enduf,
+      m.cep,
       m.email,
       m.celular,
       m.fone2,
@@ -283,10 +292,10 @@ export async function upsertCdpes(
     if (cdpesId === undefined) {
       const inserted = await sql<{ id: number }>(
         `insert into public.cdpes (
-           cpf, nome, dtnasc, pai, mae, endlogr, endnum, endcompl, endbai, endcid, enduf,
+           cpf, nome, dtnasc, pai, mae, endlogr, endnum, endcompl, endbai, endcid, enduf, cep,
            email, celular, fone2, redsoc, sexo, escolar, estciv, ocupacao, owner_schema
          ) values (
-           $1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19,$20
+           $1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17,$18,$19,$20,$21
          )
          returning id`,
         [
@@ -301,6 +310,7 @@ export async function upsertCdpes(
           m.endbai,
           m.endcid,
           m.enduf,
+          m.cep,
           m.email,
           m.celular,
           m.fone2,

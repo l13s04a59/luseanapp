@@ -1,5 +1,6 @@
 "use client";
 
+import { formatCep, formatCnpj } from "@/lib/br-format";
 import type { CdempInput } from "@/lib/empresa";
 
 export type EmpresaFormState = {
@@ -52,6 +53,8 @@ export function empresaFormFromRecord(
     const v = r[key];
     e[key] = v == null ? "" : String(v);
   }
+  if (e.cnpj) e.cnpj = formatCnpj(e.cnpj);
+  if (e.end_cep) e.end_cep = formatCep(e.end_cep);
   return e;
 }
 
@@ -102,7 +105,7 @@ export function PortalEmpresaFields({
         <input
           required
           value={value.cnpj}
-          onChange={(e) => set("cnpj", e.target.value)}
+          onChange={(e) => set("cnpj", formatCnpj(e.target.value))}
           inputMode="numeric"
           disabled={disabled || cnpjReadOnly}
           aria-describedby="cnpj-hint"
@@ -206,11 +209,15 @@ export function PortalEmpresaFields({
         <span>CEP</span>
         <input
           value={value.end_cep}
-          onChange={(e) => set("end_cep", e.target.value)}
+          onChange={(e) => set("end_cep", formatCep(e.target.value))}
           inputMode="numeric"
-          maxLength={8}
+          maxLength={9}
           disabled={disabled}
+          aria-describedby="empresa-cep-hint"
         />
+        <span id="empresa-cep-hint" className="portal-field-hint">
+          00000-000
+        </span>
       </label>
       <label className="portal-login-field">
         <span>Site</span>

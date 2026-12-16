@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { PortalCadastroPanel } from "@/components/PortalCadastroPanel";
 import { PortalCasarotariaPanel } from "@/components/PortalCasarotariaPanel";
@@ -9,6 +10,8 @@ import { requirePortalSchemaAccess } from "@/lib/portal-auth";
 import { getSfragaOverview } from "@/lib/portal-sfraga-overview";
 
 export const dynamic = "force-dynamic";
+
+const ROTARY_ICON = "/casarotaria/rotary-icon.jpg";
 
 type PageProps = {
   params: Promise<{ schema: string }>;
@@ -23,6 +26,9 @@ export async function generateMetadata({ params }: PageProps) {
   return {
     title: `${schema.label} — LUSEAN SISTEMAS`,
     description: `Ambiente selecionado: schema ${schema.id}`,
+    ...(schema.id === "casarotaria"
+      ? { icons: { icon: ROTARY_ICON, apple: ROTARY_ICON } }
+      : {}),
   };
 }
 
@@ -42,7 +48,21 @@ export default async function PortalSchemaPage({ params }: PageProps) {
     <main className="portal">
       <section className="portal-hero portal-hero-wide">
         <p className="portal-eyebrow">Ambiente liberado</p>
-        <h1 className="portal-brand portal-brand-sm">{schema.label}</h1>
+        {schema.id === "casarotaria" ? (
+          <div className="portal-brand-row">
+            <Image
+              src={ROTARY_ICON}
+              alt="Rotary International"
+              width={56}
+              height={56}
+              className="portal-brand-icon"
+              priority
+            />
+            <h1 className="portal-brand portal-brand-sm">{schema.label}</h1>
+          </div>
+        ) : (
+          <h1 className="portal-brand portal-brand-sm">{schema.label}</h1>
+        )}
         <p className="portal-lead">
           Schema <code className="portal-schema-code">{schema.id}</code>
           {" · "}
