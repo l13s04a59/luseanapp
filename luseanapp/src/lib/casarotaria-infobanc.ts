@@ -1,6 +1,5 @@
 import { parseTipocad, toPositiveInt } from "./casarotaria-api";
 import { sql } from "./db";
-import { assertActivePessoaLink } from "./pessoa";
 import { PortalHttpError } from "./portal-errors";
 import { trunc } from "./text";
 
@@ -30,30 +29,28 @@ const FROM = `
   left join public.cdemp e on i.tipocad = 'J' and e.id = i.cdemp_id
 `;
 
+/** Infobanc links only to public.cdpes / public.cdemp — no Pessoas/Empresas/Associados vínculo. */
 async function assertCadastro(tipocad: "F" | "J", id: number): Promise<void> {
   if (tipocad === "F") {
-    await assertActivePessoaLink(
-      "casarotaria",
-      id,
-      "Deve estar cadastrado em Pessoas (casarotaria).",
+    const rows = await sql<{ id: number }>(
+      `select id from public.cdpes
+       where id = $1 and is_deleted = 'f'
+       limit 1`,
+      [id],
     );
+    if (!rows[0]) {
+      throw new PortalHttpError(400, "Pessoa não encontrada em public.cdpes.");
+    }
     return;
   }
-  // Empresa vínculo — not cdemp.owner_schema (may be foreign-owned).
   const rows = await sql<{ id: number }>(
-    `select e.id
-     from casarotaria.empresa l
-     join public.cdemp e on e.id = l.cdemp_id
-     where l.cdemp_id = $1 and l.is_deleted = 'f'
-       and e.is_deleted = 'f'
+    `select id from public.cdemp
+     where id = $1 and is_deleted = 'f'
      limit 1`,
     [id],
   );
   if (!rows[0]) {
-    throw new PortalHttpError(
-      400,
-      "Deve estar cadastrado em Empresas (casarotaria).",
-    );
+    throw new PortalHttpError(400, "Empresa não encontrada em public.cdemp.");
   }
 }
 

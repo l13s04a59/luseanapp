@@ -18,6 +18,8 @@ export async function POST(request: Request) {
   const parsed = await readJsonBodyLimited<{
     by?: "cnpj" | "nome_fantasia" | "nome";
     q?: string;
+    /** Restrict to active `{schema}.empresa` (domain pickers). */
+    linkedOnly?: boolean;
     /** @deprecated Prefer by=cnpj + q */
     cnpj?: string;
   }>(request, MAX_BODY);
@@ -38,7 +40,11 @@ export async function POST(request: Request) {
 
   try {
     const result = await withPortalSchema(auth.schema, () =>
-      lookupEmpresa(auth.schema, { by, q }),
+      lookupEmpresa(auth.schema, {
+        by,
+        q,
+        linkedOnly: Boolean(parsed.body.linkedOnly),
+      }),
     );
     return NextResponse.json(
       { ok: true, ...result },
