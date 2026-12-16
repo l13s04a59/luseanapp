@@ -57,9 +57,15 @@ export function CasarotariaPessoas({
   /** 0 = Novo Cadastro; 1..n = matches[i-1] */
   const [activeIndex, setActiveIndex] = useState(0);
   const [editId, setEditId] = useState<number | null>(null);
+  const [editOwnerSchema, setEditOwnerSchema] = useState<string | null>(null);
+  const [editLinked, setEditLinked] = useState(false);
   const [form, setForm] = useState<PessoaFormState>(emptyPessoaForm);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listLen = matches.length + 1; // + Novo Cadastro
+  const foreignCadastro =
+    editId != null &&
+    editOwnerSchema != null &&
+    editOwnerSchema !== "casarotaria";
 
   const runSearch = useCallback(async () => {
     const q = query.trim();
@@ -104,6 +110,8 @@ export function CasarotariaPessoas({
 
   function openNovo() {
     setEditId(null);
+    setEditOwnerSchema(null);
+    setEditLinked(false);
     setForm(emptyPessoaForm());
     setMode("form");
     setError(null);
@@ -112,6 +120,8 @@ export function CasarotariaPessoas({
 
   function openEdit(p: LinkedPessoa) {
     setEditId(p.cdpes_id);
+    setEditOwnerSchema(p.owner_schema ?? null);
+    setEditLinked(Boolean(p.linked));
     setForm(pessoaFormFromRecord(p));
     setMode("form");
     setError(null);
@@ -130,6 +140,8 @@ export function CasarotariaPessoas({
   function cancel() {
     setMode("list");
     setEditId(null);
+    setEditOwnerSchema(null);
+    setEditLinked(false);
     setForm(emptyPessoaForm());
     queueMicrotask(() => searchInputRef.current?.focus());
   }
@@ -167,11 +179,18 @@ export function CasarotariaPessoas({
       );
       if (data.pessoa) {
         setEditId(data.pessoa.cdpes_id);
+        setEditOwnerSchema(data.pessoa.owner_schema ?? null);
+        setEditLinked(Boolean(data.pessoa.linked ?? true));
         setForm(pessoaFormFromRecord(data.pessoa));
       } else if (data.cdpesId) {
         setEditId(data.cdpesId);
+        setEditLinked(true);
       }
-      setOkMsg("Pessoa gravada.");
+      setOkMsg(
+        foreignCadastro
+          ? "Vínculo casarotaria.pessoa gravado (cadastro compartilhado)."
+          : "Pessoa gravada.",
+      );
       await runSearch();
       await onReload();
       setMode("list");
@@ -309,6 +328,7 @@ export function CasarotariaPessoas({
                       <td>{dash(p.celular)}</td>
                       <CasarotariaRowActions
                         disabled={saving}
+                        deleteDisabled={!p.linked}
                         onEdit={() => openEdit(p)}
                         onDelete={() => void excluir(p)}
                       />
@@ -319,19 +339,27 @@ export function CasarotariaPessoas({
             </>
           ) : (
             <p className="cr-pessoas-search-hint">
-              Informe nome ou CPF e tecle ENTER para montar a lista (vazio lista
-              todos os vínculos).
+              Informe nome ou CPF e tecle ENTER para buscar em public.cdpes
+              (vazio lista os vínculos casarotaria.pessoa).
             </p>
           )}
         </>
       ) : (
         <form className="cr-form" onSubmit={salvar}>
+          {foreignCadastro ? (
+            <p className="cr-pessoas-search-hint">
+              Cadastro compartilhado (owner_schema={editOwnerSchema}). Gravar
+              cria/reativa o vínculo em casarotaria.pessoa sem alterar a
+              titularidade.
+              {!editLinked ? " Ainda sem vínculo local." : ""}
+            </p>
+          ) : null}
           <PortalPessoaFields
             value={form}
             onChange={setForm}
             escolarOptions={escolarOptions}
             estcivOptions={estcivOptions}
-            disabled={saving}
+            disabled={saving || foreignCadastro}
             sexoOptions={["M", "F"]}
           />
           <CasarotariaFormActions saving={saving} onCancel={cancel} />
