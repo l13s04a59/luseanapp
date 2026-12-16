@@ -291,10 +291,13 @@ export function CasarotariaRowActions({
   onEdit,
   onDelete,
   disabled,
+  deleteDisabled,
 }: {
   onEdit: () => void;
   onDelete: () => void;
   disabled?: boolean;
+  /** Softseek may return unlinked shared cdpes — hide trash until vínculo exists. */
+  deleteDisabled?: boolean;
 }) {
   return (
     <td className="cr-table-actions">
@@ -311,9 +314,13 @@ export function CasarotariaRowActions({
       <button
         type="button"
         className="cr-icon-btn cr-icon-btn-danger"
-        title="Excluir"
+        title={
+          deleteDisabled
+            ? "Sem vínculo local — grave para vincular, depois exclua o vínculo"
+            : "Excluir"
+        }
         aria-label="Excluir"
-        disabled={disabled}
+        disabled={disabled || deleteDisabled}
         onClick={onDelete}
       >
         <IconTrash />

@@ -51,6 +51,10 @@ export type LinkedPessoa = {
   escolar: number | null;
   estciv: number | null;
   ocupacao: string | null;
+  /** public.cdpes.owner_schema — may differ from the session schema on shared softseek. */
+  owner_schema?: string | null;
+  /** Active `{schema}.pessoa` vínculo for the caller's schema (softseek may return unlinked). */
+  linked?: boolean;
 };
 
 export type PessoaLookupMatch = LinkedPessoa;
@@ -77,7 +81,8 @@ const CDPES_SELECT = `
   c.sexo as sexo,
   c.escolar as escolar,
   c.estciv as estciv,
-  c.ocupacao as ocupacao
+  c.ocupacao as ocupacao,
+  c.owner_schema as owner_schema
 `;
 
 /** Coerce pg row → LinkedPessoa (stable JSON shape for list/UI). */
@@ -117,6 +122,11 @@ export function normalizeLinkedPessoa(row: LinkedPessoa): LinkedPessoa {
         : Number(row.estciv),
     ocupacao:
       row.ocupacao == null || row.ocupacao === "" ? null : String(row.ocupacao),
+    owner_schema:
+      row.owner_schema == null || row.owner_schema === ""
+        ? null
+        : String(row.owner_schema),
+    linked: row.linked == null ? undefined : Boolean(row.linked),
   };
 }
 
@@ -444,7 +454,7 @@ export async function upsertCdpesAndLink(
   return { cdpesId, linked };
 }
 
-/** People visible to a schema: active local link + active cdpes owned by schema. */
+/** People visible to a schema: active local link + active cdpes (any owner_schema). */
 export async function listLinkedPessoas(
   schema: string,
   limit = 50,
@@ -452,13 +462,13 @@ export async function listLinkedPessoas(
   assertLinkSchema(schema);
   const linkTable = `${schema}.pessoa`;
   const rows = await sql<LinkedPessoa>(
-    `select ${CDPES_SELECT}
+    `select ${CDPES_SELECT}, true as linked
      from ${linkTable} l
      join public.cdpes c on c.id = l.cdpes_id
-     where l.is_deleted = 'f' and c.is_deleted = 'f' and c.owner_schema = $1
+     where l.is_deleted = 'f' and c.is_deleted = 'f'
      order by c.nome nulls last, c.id
-     limit $2`,
-    [schema, Math.min(Math.max(limit, 1), 200)],
+     limit $1`,
+    [Math.min(Math.max(limit, 1), 200)],
   );
   return rows.map(normalizeLinkedPessoa);
 }
@@ -486,8 +496,7 @@ export async function countLinkedPessoas(schema: string): Promise<number | null>
       `select count(*)::int as count
        from ${schema}.pessoa l
        join public.cdpes c on c.id = l.cdpes_id
-       where l.is_deleted = 'f' and c.is_deleted = 'f' and c.owner_schema = $1`,
-      [schema],
+       where l.is_deleted = 'f' and c.is_deleted = 'f'`,
     );
     return Number(rows[0]?.count ?? 0);
   } catch {
@@ -495,11 +504,28 @@ export async function countLinkedPessoas(schema: string): Promise<number | null>
   }
 }
 
+function packLookupMatches(matches: PessoaLookupMatch[], truncated?: boolean) {
+  if (matches.length === 0) {
+    return { found: false as const, modo: "inclusao" as const, matches: [] };
+  }
+  if (matches.length === 1) {
+    return { found: true as const, modo: "alteracao" as const, matches };
+  }
+  return {
+    found: true as const,
+    modo: "lista" as const,
+    matches,
+    ...(truncated ? { truncated: true } : {}),
+  };
+}
+
 /**
- * Tenant-scoped person lookup: CPF exact (digits-only) or nome softseek (ILIKE).
- * Only returns rows authorized to `schema` (lusefin: owner_schema='lusefin';
- * sfragaadv/casarotaria: active link in `{schema}.pessoa` + owner_schema=schema).
- * Empty-q listing is handled by GET /api/portal/pessoas (listLinkedPessoas), not here.
+ * Person lookup: CPF exact (digits-only) or nome softseek (ILIKE).
+ * - lusefin: tenant-owned public.cdpes only (owner_schema='lusefin').
+ * - sfragaadv/casarotaria: shared softseek on non-deleted public.cdpes (any
+ *   owner_schema); left-joins `{schema}.pessoa` for linked flag. Save creates
+ *   vínculo to the chosen cdpes_id without stealing foreign ownership.
+ * Empty-q listing is handled by GET /api/portal/pessoas (listLinkedPessoas).
  */
 export async function lookupPessoa(
   schema: string,
@@ -517,51 +543,80 @@ export async function lookupPessoa(
   const q = String(input.q ?? "").trim();
   if (!q) throw new Error("Informe CPF ou nome para buscar.");
 
-  const tenantFrom =
-    schema === "lusefin"
-      ? `from public.cdpes c`
-      : `from ${schema}.pessoa l join public.cdpes c on c.id = l.cdpes_id and l.is_deleted = 'f'`;
+  // LuseFin entidades: stay on own owner_schema (no *.pessoa softseek screen).
+  if (schema === "lusefin") {
+    if (input.by === "cpf") {
+      const cpf = requireValidCpf(q);
+      const rows = await sql<PessoaLookupMatch>(
+        `select ${CDPES_SELECT}, true as linked
+         from public.cdpes c
+         where c.is_deleted = 'f' and c.owner_schema = $1 and c.cpf = $2
+         limit 1`,
+        [schema, cpf],
+      );
+      return packLookupMatches(rows.map(normalizeLinkedPessoa));
+    }
+
+    const pattern = `%${escapeLike(q)}%`;
+    const limit = 40;
+    const rows = await sql<PessoaLookupMatch>(
+      `select ${CDPES_SELECT}, true as linked
+       from public.cdpes c
+       where c.is_deleted = 'f'
+         and c.owner_schema = $1
+         and c.nome ilike $2 escape '\\'
+       order by c.nome nulls last, c.id
+       limit $3`,
+      [schema, pattern, limit + 1],
+    );
+    const truncated = rows.length > limit;
+    return packLookupMatches(
+      (truncated ? rows.slice(0, limit) : rows).map(normalizeLinkedPessoa),
+      truncated,
+    );
+  }
+
+  assertLinkSchema(schema);
+  const linkTable = `${schema}.pessoa`;
+  const sharedFrom = `from public.cdpes c
+    left join ${linkTable} l on l.cdpes_id = c.id and l.is_deleted = 'f'`;
+  const linkedExpr = `(l.cdpes_id is not null) as linked`;
+  const preferOwn = `order by (c.owner_schema = $1) desc, (l.cdpes_id is not null) desc, c.nome nulls last, c.id`;
 
   if (input.by === "cpf") {
-    // Strip mask; match digits-only cpf on tenant-owned linked rows.
     const cpf = requireValidCpf(q);
+    const limit = 40;
     const rows = await sql<PessoaLookupMatch>(
-      `select ${CDPES_SELECT}
-       ${tenantFrom}
-       where c.is_deleted = 'f' and c.owner_schema = $1 and c.cpf = $2
-       limit 1`,
-      [schema, cpf],
+      `select ${CDPES_SELECT}, ${linkedExpr}
+       ${sharedFrom}
+       where c.is_deleted = 'f' and c.cpf = $2
+       ${preferOwn}
+       limit $3`,
+      [schema, cpf, limit + 1],
     );
-    const matches = rows.map(normalizeLinkedPessoa);
-    if (matches[0]) {
-      return { found: true, modo: "alteracao", matches };
-    }
-    return { found: false, modo: "inclusao", matches: [] };
+    const truncated = rows.length > limit;
+    return packLookupMatches(
+      (truncated ? rows.slice(0, limit) : rows).map(normalizeLinkedPessoa),
+      truncated,
+    );
   }
 
   const pattern = `%${escapeLike(q)}%`;
   const limit = 40;
   const rows = await sql<PessoaLookupMatch>(
-    `select ${CDPES_SELECT}
-     ${tenantFrom}
+    `select ${CDPES_SELECT}, ${linkedExpr}
+     ${sharedFrom}
      where c.is_deleted = 'f'
-       and c.owner_schema = $1
        and c.nome ilike $2 escape '\\'
-     order by c.nome nulls last, c.id
+     ${preferOwn}
      limit $3`,
     [schema, pattern, limit + 1],
   );
   const truncated = rows.length > limit;
-  const matches = (truncated ? rows.slice(0, limit) : rows).map(
-    normalizeLinkedPessoa,
+  return packLookupMatches(
+    (truncated ? rows.slice(0, limit) : rows).map(normalizeLinkedPessoa),
+    truncated,
   );
-  if (matches.length === 0) {
-    return { found: false, modo: "inclusao", matches: [] };
-  }
-  if (matches.length === 1) {
-    return { found: true, modo: "alteracao", matches };
-  }
-  return { found: true, modo: "lista", matches, truncated };
 }
 
 export async function getPessoaById(
@@ -569,22 +624,36 @@ export async function getPessoaById(
   cdpesId: number,
 ): Promise<PessoaLookupMatch | null> {
   assertSchema(schema);
+
+  if (schema === "lusefin") {
+    const rows = await sql<PessoaLookupMatch>(
+      `select ${CDPES_SELECT}, true as linked
+       from public.cdpes c
+       where c.id = $1 and c.owner_schema = $2 and c.is_deleted = 'f'
+       limit 1`,
+      [cdpesId, schema],
+    );
+    return rows[0] ? normalizeLinkedPessoa(rows[0]) : null;
+  }
+
+  assertLinkSchema(schema);
+  const linkTable = `${schema}.pessoa`;
   const rows = await sql<PessoaLookupMatch>(
-    `select ${CDPES_SELECT}
+    `select ${CDPES_SELECT}, (l.cdpes_id is not null) as linked
      from public.cdpes c
-     where c.id = $1 and c.owner_schema = $2 and c.is_deleted = 'f'
+     left join ${linkTable} l on l.cdpes_id = c.id and l.is_deleted = 'f'
+     where c.id = $1 and c.is_deleted = 'f'
      limit 1`,
-    [cdpesId, schema],
+    [cdpesId],
   );
   return rows[0] ? normalizeLinkedPessoa(rows[0]) : null;
 }
 
 /**
- * Update existing cdpes by id only if actively linked & owned by caller's schema.
- * When the form CPF already exists on another row of the same owner_schema, update
- * that row (and its vínculo) instead of creating a duplicate / colliding stub.
- * Soft-deletes the edited stub's vínculo when consolidating; never touches public.cdpes
- * of another schema and never soft-deletes public.cdpes.
+ * Save by cdpes id for link-table schemas (casarotaria / sfragaadv):
+ * - Own owner_schema: update cdpes fields + ensure vínculo (may consolidate CPF stub).
+ * - Foreign owner_schema: ensure vínculo only — never update/steal/soft-delete foreign cdpes.
+ * Softseek may open a form for an unlinked shared row; first save creates the vínculo.
  */
 export async function savePessoaById(
   schema: string,
@@ -593,19 +662,29 @@ export async function savePessoaById(
   createdBy?: string | null,
 ): Promise<PessoaLookupMatch> {
   assertLinkSchema(schema);
-  const linked = await sql<{ cdpes_id: number }>(
-    `select cdpes_id from ${schema}.pessoa
-     where cdpes_id = $1 and is_deleted = 'f'
-     limit 1`,
-    [cdpesId],
-  );
-  if (!linked[0]) {
+  const by = trunc(createdBy, 80);
+
+  const existing = await getPessoaById(schema, cdpesId);
+  if (!existing) {
     throw new PortalHttpError(
-      403,
-      "Pessoa não vinculada ou sem permissão neste ambiente.",
+      404,
+      "Pessoa não encontrada ou sem permissão neste ambiente.",
     );
   }
-  const by = trunc(createdBy, 80);
+
+  // Shared cadastro not owned by this schema: vínculo only (no steal / no field write).
+  if (existing.owner_schema !== schema) {
+    await ensurePessoaLink(schema, cdpesId, by);
+    const linked = await getPessoaById(schema, cdpesId);
+    if (!linked) {
+      throw new PortalHttpError(
+        404,
+        "Pessoa não encontrada ou sem permissão neste ambiente.",
+      );
+    }
+    return linked;
+  }
+
   const m = mapInput(input);
   let targetId = cdpesId;
 
@@ -619,7 +698,9 @@ export async function savePessoaById(
     const existingId = byCpf[0]?.id;
     if (existingId && existingId !== cdpesId) {
       targetId = existingId;
-      await softDeletePessoaLink(schema, cdpesId);
+      if (existing.linked) {
+        await softDeletePessoaLink(schema, cdpesId);
+      }
     }
   }
 
