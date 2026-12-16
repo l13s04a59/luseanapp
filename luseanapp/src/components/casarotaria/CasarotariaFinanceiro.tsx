@@ -305,6 +305,7 @@ function LancamentosBlock({
       {
         by,
         q: by === "cpf" ? q.replace(/\D/g, "") : q,
+        linkedOnly: true,
       },
     );
     setPessoaMatches(dataRes.matches);

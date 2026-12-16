@@ -118,6 +118,7 @@ export function CasarotariaDoacoes({
       {
         by,
         q: by === "cpf" ? q.replace(/\D/g, "") : q,
+        linkedOnly: true,
       },
     );
     setDoadorMatches(dataRes.matches);

@@ -147,6 +147,7 @@ export function CasarotariaProdutos({
       {
         by,
         q: by === "cpf" ? q.replace(/\D/g, "") : q,
+        linkedOnly: true,
       },
     );
     setFornecedorMatches(dataRes.matches);

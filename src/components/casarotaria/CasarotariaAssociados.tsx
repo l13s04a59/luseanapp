@@ -145,6 +145,7 @@ export function CasarotariaAssociados({
       {
         by,
         q: by === "cpf" ? q.replace(/\D/g, "") : q,
+        linkedOnly: true,
       },
     );
     setPessoaMatches(data.matches);

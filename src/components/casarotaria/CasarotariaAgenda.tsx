@@ -120,6 +120,7 @@ export function CasarotariaAgenda({
       {
         by: byDoc,
         q: byDoc === "cpf" ? query.replace(/\D/g, "") : query,
+        linkedOnly: true,
       },
     );
     setRespMatches(data.matches);

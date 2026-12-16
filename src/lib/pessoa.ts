@@ -520,11 +520,36 @@ function packLookupMatches(matches: PessoaLookupMatch[], truncated?: boolean) {
 }
 
 /**
+ * Require an active `{schema}.pessoa` vínculo for `cdpesId` (any owner_schema).
+ * Soft-delete is vínculo-only — foreign-owned cdpes rows stay valid when linked.
+ */
+export async function assertActivePessoaLink(
+  schema: string,
+  cdpesId: number,
+  message: string,
+): Promise<void> {
+  assertLinkSchema(schema);
+  const rows = await sql<{ id: number }>(
+    `select c.id
+     from ${schema}.pessoa l
+     join public.cdpes c on c.id = l.cdpes_id
+     where l.cdpes_id = $1
+       and l.is_deleted = 'f'
+       and c.is_deleted = 'f'
+     limit 1`,
+    [cdpesId],
+  );
+  if (!rows[0]) throw new PortalHttpError(400, message);
+}
+
+/**
  * Person lookup: CPF exact (digits-only) or nome softseek (ILIKE).
  * - lusefin: tenant-owned public.cdpes only (owner_schema='lusefin').
- * - sfragaadv/casarotaria: shared softseek on non-deleted public.cdpes (any
- *   owner_schema); left-joins `{schema}.pessoa` for linked flag. Save creates
- *   vínculo to the chosen cdpes_id without stealing foreign ownership.
+ * - sfragaadv/casarotaria:
+ *   - default: shared softseek on non-deleted public.cdpes (any owner_schema);
+ *     left-joins `{schema}.pessoa` for linked flag.
+ *   - linkedOnly: INNER JOIN `{schema}.pessoa` — only people already cadastrados
+ *     em Pessoas (any owner_schema). Use for Associados / domain pickers.
  * Empty-q listing is handled by GET /api/portal/pessoas (listLinkedPessoas).
  */
 export async function lookupPessoa(
@@ -532,6 +557,8 @@ export async function lookupPessoa(
   input: {
     by: "cpf" | "nome";
     q: string;
+    /** When true (link schemas only): restrict to active `{schema}.pessoa` rows. */
+    linkedOnly?: boolean;
   },
 ): Promise<{
   found: boolean;
@@ -578,6 +605,49 @@ export async function lookupPessoa(
 
   assertLinkSchema(schema);
   const linkTable = `${schema}.pessoa`;
+
+  // Domain pickers (Associados, etc.): only people already in Pessoas.
+  if (input.linkedOnly) {
+    const linkedFrom = `from ${linkTable} l
+      join public.cdpes c on c.id = l.cdpes_id`;
+    const linkedWhere = `l.is_deleted = 'f' and c.is_deleted = 'f'`;
+    const linkedOrder = `order by c.nome nulls last, c.id`;
+
+    if (input.by === "cpf") {
+      const cpf = requireValidCpf(q);
+      const limit = 40;
+      const rows = await sql<PessoaLookupMatch>(
+        `select ${CDPES_SELECT}, true as linked
+         ${linkedFrom}
+         where ${linkedWhere} and c.cpf = $1
+         ${linkedOrder}
+         limit $2`,
+        [cpf, limit + 1],
+      );
+      const truncated = rows.length > limit;
+      return packLookupMatches(
+        (truncated ? rows.slice(0, limit) : rows).map(normalizeLinkedPessoa),
+        truncated,
+      );
+    }
+
+    const pattern = `%${escapeLike(q)}%`;
+    const limit = 40;
+    const rows = await sql<PessoaLookupMatch>(
+      `select ${CDPES_SELECT}, true as linked
+       ${linkedFrom}
+       where ${linkedWhere} and c.nome ilike $1 escape '\\'
+       ${linkedOrder}
+       limit $2`,
+      [pattern, limit + 1],
+    );
+    const truncated = rows.length > limit;
+    return packLookupMatches(
+      (truncated ? rows.slice(0, limit) : rows).map(normalizeLinkedPessoa),
+      truncated,
+    );
+  }
+
   const sharedFrom = `from public.cdpes c
     left join ${linkTable} l on l.cdpes_id = c.id and l.is_deleted = 'f'`;
   const linkedExpr = `(l.cdpes_id is not null) as linked`;

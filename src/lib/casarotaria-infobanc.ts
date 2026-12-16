@@ -1,5 +1,6 @@
 import { parseTipocad, toPositiveInt } from "./casarotaria-api";
 import { sql } from "./db";
+import { assertActivePessoaLink } from "./pessoa";
 import { PortalHttpError } from "./portal-errors";
 import { trunc } from "./text";
 
@@ -31,29 +32,20 @@ const FROM = `
 
 async function assertCadastro(tipocad: "F" | "J", id: number): Promise<void> {
   if (tipocad === "F") {
-    const rows = await sql<{ id: number }>(
-      `select c.id
-       from casarotaria.pessoa l
-       join public.cdpes c on c.id = l.cdpes_id
-       where l.cdpes_id = $1 and l.is_deleted = 'f'
-         and c.is_deleted = 'f' and c.owner_schema = 'casarotaria'
-       limit 1`,
-      [id],
+    await assertActivePessoaLink(
+      "casarotaria",
+      id,
+      "Deve estar cadastrado em Pessoas (casarotaria).",
     );
-    if (!rows[0]) {
-      throw new PortalHttpError(
-        400,
-        "Deve estar cadastrado em Pessoas (casarotaria).",
-      );
-    }
     return;
   }
+  // Empresa vínculo — not cdemp.owner_schema (may be foreign-owned).
   const rows = await sql<{ id: number }>(
-    `select c.id
+    `select e.id
      from casarotaria.empresa l
-     join public.cdemp c on c.id = l.cdemp_id
+     join public.cdemp e on e.id = l.cdemp_id
      where l.cdemp_id = $1 and l.is_deleted = 'f'
-       and c.is_deleted = 'f' and c.owner_schema = 'casarotaria'
+       and e.is_deleted = 'f'
      limit 1`,
     [id],
   );
