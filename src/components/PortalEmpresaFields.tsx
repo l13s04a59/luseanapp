@@ -64,7 +64,10 @@ export function empresaFormToInput(f: EmpresaFormState): CdempInput {
 
 type Props = {
   value: EmpresaFormState;
-  onChange: (next: EmpresaFormState) => void;
+  /** Prefer React setState so updates can be functional (avoids lost fields on autofill/batch). */
+  onChange: (
+    next: EmpresaFormState | ((prev: EmpresaFormState) => EmpresaFormState),
+  ) => void;
   disabled?: boolean;
   cnpjReadOnly?: boolean;
 };
@@ -76,7 +79,7 @@ export function PortalEmpresaFields({
   cnpjReadOnly,
 }: Props) {
   function set<K extends keyof EmpresaFormState>(key: K, v: EmpresaFormState[K]) {
-    onChange({ ...value, [key]: v });
+    onChange((prev) => ({ ...prev, [key]: v }));
   }
 
   return (

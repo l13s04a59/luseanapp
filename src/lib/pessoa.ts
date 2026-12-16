@@ -55,11 +55,70 @@ export type LinkedPessoa = {
 
 export type PessoaLookupMatch = LinkedPessoa;
 
+/** Always alias public.cdpes as `c`; join link tables as `l` (never `p`) to avoid clashes. */
 const CDPES_SELECT = `
-  c.id as cdpes_id, c.cpf, c.nome, c.dtnasc::text as dtnasc,
-  c.pai, c.mae, c.endlogr, c.endnum, c.endcompl, c.endbai, c.endcid, c.enduf, c.cep,
-  c.email, c.celular, c.fone2, c.redsoc, c.sexo, c.escolar, c.estciv, c.ocupacao
+  c.id as cdpes_id,
+  c.cpf as cpf,
+  c.nome as nome,
+  c.dtnasc::text as dtnasc,
+  c.pai as pai,
+  c.mae as mae,
+  c.endlogr as endlogr,
+  c.endnum as endnum,
+  c.endcompl as endcompl,
+  c.endbai as endbai,
+  c.endcid as endcid,
+  c.enduf as enduf,
+  c.cep as cep,
+  c.email as email,
+  c.celular as celular,
+  c.fone2 as fone2,
+  c.redsoc as redsoc,
+  c.sexo as sexo,
+  c.escolar as escolar,
+  c.estciv as estciv,
+  c.ocupacao as ocupacao
 `;
+
+/** Coerce pg row → LinkedPessoa (stable JSON shape for list/UI). */
+export function normalizeLinkedPessoa(row: LinkedPessoa): LinkedPessoa {
+  const dtnasc =
+    row.dtnasc == null || row.dtnasc === ""
+      ? null
+      : String(row.dtnasc).slice(0, 10);
+  return {
+    cdpes_id: Number(row.cdpes_id),
+    cpf: row.cpf == null || row.cpf === "" ? null : String(row.cpf),
+    nome: row.nome == null || row.nome === "" ? null : String(row.nome),
+    dtnasc,
+    pai: row.pai == null || row.pai === "" ? null : String(row.pai),
+    mae: row.mae == null || row.mae === "" ? null : String(row.mae),
+    endlogr: row.endlogr == null || row.endlogr === "" ? null : String(row.endlogr),
+    endnum: row.endnum == null || row.endnum === "" ? null : String(row.endnum),
+    endcompl:
+      row.endcompl == null || row.endcompl === "" ? null : String(row.endcompl),
+    endbai: row.endbai == null || row.endbai === "" ? null : String(row.endbai),
+    endcid: row.endcid == null || row.endcid === "" ? null : String(row.endcid),
+    enduf: row.enduf == null || row.enduf === "" ? null : String(row.enduf),
+    cep: row.cep == null || row.cep === "" ? null : String(row.cep),
+    email: row.email == null || row.email === "" ? null : String(row.email),
+    celular:
+      row.celular == null || row.celular === "" ? null : String(row.celular),
+    fone2: row.fone2 == null || row.fone2 === "" ? null : String(row.fone2),
+    redsoc: row.redsoc ?? null,
+    sexo: row.sexo == null || row.sexo === "" ? null : String(row.sexo),
+    escolar:
+      row.escolar == null || !Number.isFinite(Number(row.escolar))
+        ? null
+        : Number(row.escolar),
+    estciv:
+      row.estciv == null || !Number.isFinite(Number(row.estciv))
+        ? null
+        : Number(row.estciv),
+    ocupacao:
+      row.ocupacao == null || row.ocupacao === "" ? null : String(row.ocupacao),
+  };
+}
 
 function assertSchema(schema: string): asserts schema is PortalSchemaId {
   if (!(PORTAL_SCHEMA_IDS as readonly string[]).includes(schema)) {
@@ -386,15 +445,16 @@ export async function listLinkedPessoas(
 ): Promise<LinkedPessoa[]> {
   assertLinkSchema(schema);
   const linkTable = `${schema}.pessoa`;
-  return sql<LinkedPessoa>(
+  const rows = await sql<LinkedPessoa>(
     `select ${CDPES_SELECT}
-     from ${linkTable} p
-     join public.cdpes c on c.id = p.cdpes_id
-     where p.is_deleted = 'f' and c.is_deleted = 'f' and c.owner_schema = $1
+     from ${linkTable} l
+     join public.cdpes c on c.id = l.cdpes_id
+     where l.is_deleted = 'f' and c.is_deleted = 'f' and c.owner_schema = $1
      order by c.nome nulls last, c.id
      limit $2`,
     [schema, Math.min(Math.max(limit, 1), 200)],
   );
+  return rows.map(normalizeLinkedPessoa);
 }
 
 /** Soft-delete schema vínculo only — never public.cdpes. */
@@ -418,9 +478,9 @@ export async function countLinkedPessoas(schema: string): Promise<number | null>
   try {
     const rows = await sql<{ count: string | number }>(
       `select count(*)::int as count
-       from ${schema}.pessoa p
-       join public.cdpes c on c.id = p.cdpes_id
-       where p.is_deleted = 'f' and c.is_deleted = 'f' and c.owner_schema = $1`,
+       from ${schema}.pessoa l
+       join public.cdpes c on c.id = l.cdpes_id
+       where l.is_deleted = 'f' and c.is_deleted = 'f' and c.owner_schema = $1`,
       [schema],
     );
     return Number(rows[0]?.count ?? 0);
@@ -453,7 +513,7 @@ export async function lookupPessoa(
   const tenantFrom =
     schema === "lusefin"
       ? `from public.cdpes c`
-      : `from ${schema}.pessoa p join public.cdpes c on c.id = p.cdpes_id and p.is_deleted = 'f'`;
+      : `from ${schema}.pessoa l join public.cdpes c on c.id = l.cdpes_id and l.is_deleted = 'f'`;
 
   if (input.by === "cpf") {
     const cpf = requireValidCpf(q);
@@ -464,8 +524,9 @@ export async function lookupPessoa(
        limit 1`,
       [schema, cpf],
     );
-    if (rows[0]) {
-      return { found: true, modo: "alteracao", matches: rows };
+    const matches = rows.map(normalizeLinkedPessoa);
+    if (matches[0]) {
+      return { found: true, modo: "alteracao", matches };
     }
     return { found: false, modo: "inclusao", matches: [] };
   }
@@ -483,7 +544,9 @@ export async function lookupPessoa(
     [schema, pattern, limit + 1],
   );
   const truncated = rows.length > limit;
-  const matches = truncated ? rows.slice(0, limit) : rows;
+  const matches = (truncated ? rows.slice(0, limit) : rows).map(
+    normalizeLinkedPessoa,
+  );
   if (matches.length === 0) {
     return { found: false, modo: "inclusao", matches: [] };
   }
@@ -505,7 +568,7 @@ export async function getPessoaById(
      limit 1`,
     [cdpesId, schema],
   );
-  return rows[0] ?? null;
+  return rows[0] ? normalizeLinkedPessoa(rows[0]) : null;
 }
 
 /** Update existing cdpes by id only if actively linked & owned by caller's schema. */
