@@ -386,11 +386,12 @@ export function CasarotariaInfobanc({
             </label>
             <label className="cr-field">
               <span>Chave PIX</span>
-              <input
-                className="cr-input"
+              <textarea
+                className="cr-textarea"
                 value={chpix}
                 onChange={(e) => setChpix(e.target.value)}
-                placeholder="CPF/CNPJ, e-mail, telefone ou chave aleatória"
+                rows={3}
+                placeholder="Uma chave por linha (alinhada à conta)"
                 disabled={saving}
               />
             </label>
