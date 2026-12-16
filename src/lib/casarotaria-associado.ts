@@ -6,6 +6,7 @@ import {
   type Cargo,
 } from "./casarotaria-api";
 import { sql } from "./db";
+import { assertActivePessoaLink } from "./pessoa";
 import { PortalHttpError } from "./portal-errors";
 import { escapeLike, trunc } from "./text";
 
@@ -37,23 +38,12 @@ const FROM = `
 `;
 
 async function assertCasarotariaPessoa(cdpesId: number): Promise<void> {
-  const rows = await sql<{ id: number }>(
-    `select c.id
-     from casarotaria.pessoa p
-     join public.cdpes c on c.id = p.cdpes_id
-     where p.cdpes_id = $1
-       and p.is_deleted = 'f'
-       and c.is_deleted = 'f'
-       and c.owner_schema = 'casarotaria'
-     limit 1`,
-    [cdpesId],
+  // Vínculo in casarotaria.pessoa — not cdpes.owner_schema (may be lusefin/etc).
+  await assertActivePessoaLink(
+    "casarotaria",
+    cdpesId,
+    "Pessoa deve estar cadastrada em Pessoas (casarotaria) antes de ser associado.",
   );
-  if (!rows[0]) {
-    throw new PortalHttpError(
-      400,
-      "Pessoa deve estar cadastrada em Pessoas (casarotaria) antes de ser associado.",
-    );
-  }
 }
 
 async function assertClubeAtivo(clubeId: number): Promise<void> {

@@ -7,6 +7,7 @@ import {
   type DoacaoTipo,
 } from "./casarotaria-api";
 import { sql } from "./db";
+import { assertActivePessoaLink } from "./pessoa";
 import { PortalHttpError } from "./portal-errors";
 import { escapeLike, trunc } from "./text";
 
@@ -37,21 +38,11 @@ const FROM = `
 `;
 
 async function assertDoador(cdpesId: number): Promise<void> {
-  const rows = await sql<{ id: number }>(
-    `select c.id
-     from casarotaria.pessoa l
-     join public.cdpes c on c.id = l.cdpes_id
-     where l.cdpes_id = $1 and l.is_deleted = 'f'
-       and c.is_deleted = 'f' and c.owner_schema = 'casarotaria'
-     limit 1`,
-    [cdpesId],
+  await assertActivePessoaLink(
+    "casarotaria",
+    cdpesId,
+    "Doador deve estar cadastrado em Pessoas (casarotaria).",
   );
-  if (!rows[0]) {
-    throw new PortalHttpError(
-      400,
-      "Doador deve estar cadastrado em Pessoas (casarotaria).",
-    );
-  }
 }
 
 async function fetchById(id: number): Promise<DoacaoRow | null> {

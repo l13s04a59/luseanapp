@@ -7,6 +7,7 @@ import {
   type LancamentoTipo,
 } from "./casarotaria-api";
 import { sql } from "./db";
+import { assertActivePessoaLink } from "./pessoa";
 import { PortalHttpError } from "./portal-errors";
 import { escapeLike, trunc } from "./text";
 
@@ -61,29 +62,26 @@ async function assertParte(
 ): Promise<void> {
   if (!tipocad) return;
   if (tipocad === "F") {
-    const rows = await sql<{ id: number }>(
-      `select c.id
-       from casarotaria.pessoa l
-       join public.cdpes c on c.id = l.cdpes_id
-       where l.cdpes_id = $1 and l.is_deleted = 'f'
-         and c.is_deleted = 'f' and c.owner_schema = 'casarotaria'
-       limit 1`,
-      [cdpesId],
-    );
-    if (!rows[0]) {
+    if (cdpesId == null) {
       throw new PortalHttpError(
         400,
         "Pessoa deve estar cadastrada em Pessoas (casarotaria).",
       );
     }
+    await assertActivePessoaLink(
+      "casarotaria",
+      cdpesId,
+      "Pessoa deve estar cadastrada em Pessoas (casarotaria).",
+    );
     return;
   }
+  // Empresa vínculo — not cdemp.owner_schema (may be foreign-owned).
   const rows = await sql<{ id: number }>(
-    `select c.id
+    `select e.id
      from casarotaria.empresa l
-     join public.cdemp c on c.id = l.cdemp_id
+     join public.cdemp e on e.id = l.cdemp_id
      where l.cdemp_id = $1 and l.is_deleted = 'f'
-       and c.is_deleted = 'f' and c.owner_schema = 'casarotaria'
+       and e.is_deleted = 'f'
      limit 1`,
     [cdempId],
   );

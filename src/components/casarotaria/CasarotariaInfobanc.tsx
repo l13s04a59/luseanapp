@@ -132,7 +132,7 @@ export function CasarotariaInfobanc({
     if (tipocad === "F") {
       const data = await postJson<{ matches: PessoaLookupMatch[] }>(
         "/api/portal/pessoas/lookup",
-        { by: "nome", q: query },
+        { by: "nome", q: query, linkedOnly: true },
       );
       setMatches(data.matches);
       setActive(0);

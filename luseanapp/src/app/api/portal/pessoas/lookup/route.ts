@@ -18,6 +18,8 @@ export async function POST(request: Request) {
   const parsed = await readJsonBodyLimited<{
     by?: "cpf" | "nome";
     q?: string;
+    /** Restrict to active `{schema}.pessoa` (Associados / domain pickers). */
+    linkedOnly?: boolean;
   }>(request, MAX_BODY);
   if (!parsed.ok) return parsed.response;
 
@@ -31,7 +33,11 @@ export async function POST(request: Request) {
 
   try {
     const result = await withPortalSchema(auth.schema, () =>
-      lookupPessoa(auth.schema, { by, q: parsed.body.q ?? "" }),
+      lookupPessoa(auth.schema, {
+        by,
+        q: parsed.body.q ?? "",
+        linkedOnly: Boolean(parsed.body.linkedOnly),
+      }),
     );
     return NextResponse.json(
       { ok: true, ...result },
