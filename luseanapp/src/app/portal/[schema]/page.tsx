@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { notFound } from "next/navigation";
 import { PortalCadastroPanel } from "@/components/PortalCadastroPanel";
 import { PortalCasarotariaPanel } from "@/components/PortalCasarotariaPanel";
@@ -44,25 +43,19 @@ export default async function PortalSchemaPage({ params }: PageProps) {
       ? await getSfragaOverview()
       : null;
 
+  if (schema.id === "casarotaria") {
+    return (
+      <main className="cr-page">
+        <PortalCasarotariaPanel />
+      </main>
+    );
+  }
+
   return (
     <main className="portal">
       <section className="portal-hero portal-hero-wide">
         <p className="portal-eyebrow">Ambiente liberado</p>
-        {schema.id === "casarotaria" ? (
-          <div className="portal-brand-row">
-            <Image
-              src={ROTARY_ICON}
-              alt="Rotary International"
-              width={56}
-              height={56}
-              className="portal-brand-icon"
-              priority
-            />
-            <h1 className="portal-brand portal-brand-sm">{schema.label}</h1>
-          </div>
-        ) : (
-          <h1 className="portal-brand portal-brand-sm">{schema.label}</h1>
-        )}
+        <h1 className="portal-brand portal-brand-sm">{schema.label}</h1>
         <p className="portal-lead">
           Schema <code className="portal-schema-code">{schema.id}</code>
           {" · "}
@@ -71,8 +64,6 @@ export default async function PortalSchemaPage({ params }: PageProps) {
 
         {schema.id === "lusefin" ? (
           <PortalLusefinFlow />
-        ) : schema.id === "casarotaria" ? (
-          <PortalCasarotariaPanel />
         ) : (
           <PortalCadastroPanel schema={schema.id} schemaLabel={schema.label} />
         )}
