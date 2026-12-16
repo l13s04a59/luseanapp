@@ -44,6 +44,19 @@ export type LancamentoTipo = (typeof LANCAMENTO_TIPOS)[number];
 export const DOACAO_TIPOS = ["material", "mao_de_obra"] as const;
 export type DoacaoTipo = (typeof DOACAO_TIPOS)[number];
 
+export const PRODUTO_CATEGORIAS = [
+  "espaco_gourmet",
+  "limpeza",
+  "manutencao",
+] as const;
+export type ProdutoCategoria = (typeof PRODUTO_CATEGORIAS)[number];
+
+export const PRODUTO_CATEGORIA_LABELS: Record<ProdutoCategoria, string> = {
+  espaco_gourmet: "Espaço gourmet",
+  limpeza: "Limpeza",
+  manutencao: "Manutenção",
+};
+
 export function parseContaTipo(value: unknown): ContaTipo {
   const s = String(value ?? "").trim().toLowerCase();
   if ((CONTA_TIPOS as readonly string[]).includes(s)) return s as ContaTipo;
@@ -61,6 +74,16 @@ export function parseDoacaoTipo(value: unknown): DoacaoTipo {
   const s = String(value ?? "").trim().toLowerCase();
   if ((DOACAO_TIPOS as readonly string[]).includes(s)) return s as DoacaoTipo;
   throw new Error("Tipo de doação inválido (material ou mao_de_obra).");
+}
+
+export function parseProdutoCategoria(value: unknown): ProdutoCategoria {
+  const s = String(value ?? "").trim().toLowerCase();
+  if ((PRODUTO_CATEGORIAS as readonly string[]).includes(s)) {
+    return s as ProdutoCategoria;
+  }
+  throw new Error(
+    "Categoria inválida (espaco_gourmet, limpeza ou manutencao).",
+  );
 }
 
 /** Required money: rejects empty; max numeric(14,2). */
