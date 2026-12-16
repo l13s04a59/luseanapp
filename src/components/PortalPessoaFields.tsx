@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatCep, formatCpf } from "@/lib/br-format";
 import type { CdpesInput } from "@/lib/pessoa";
+import { PortalDateInput } from "./PortalDateInput";
 
 export type PessoaFormState = {
   nome: string;
@@ -15,6 +17,7 @@ export type PessoaFormState = {
   endbai: string;
   endcid: string;
   enduf: string;
+  cep: string;
   email: string;
   celular: string;
   fone2: string;
@@ -37,6 +40,7 @@ export const emptyPessoaForm = (): PessoaFormState => ({
   endbai: "",
   endcid: "",
   enduf: "",
+  cep: "",
   email: "",
   celular: "",
   fone2: "",
@@ -59,6 +63,7 @@ export function pessoaFormFromRecord(r: {
   endbai?: string | null;
   endcid?: string | null;
   enduf?: string | null;
+  cep?: string | null;
   email?: string | null;
   celular?: string | null;
   fone2?: string | null;
@@ -70,7 +75,7 @@ export function pessoaFormFromRecord(r: {
 }): PessoaFormState {
   return {
     nome: r.nome ?? "",
-    cpf: r.cpf ?? "",
+    cpf: formatCpf(r.cpf),
     dtnasc: r.dtnasc ? String(r.dtnasc).slice(0, 10) : "",
     pai: r.pai ?? "",
     mae: r.mae ?? "",
@@ -80,6 +85,7 @@ export function pessoaFormFromRecord(r: {
     endbai: r.endbai ?? "",
     endcid: r.endcid ?? "",
     enduf: r.enduf ?? "",
+    cep: formatCep(r.cep),
     email: r.email ?? "",
     celular: r.celular ?? "",
     fone2: r.fone2 ?? "",
@@ -109,6 +115,7 @@ export function pessoaFormToInput(f: PessoaFormState): CdpesInput {
     endbai: f.endbai,
     endcid: f.endcid,
     enduf: f.enduf,
+    cep: f.cep || null,
     email: f.email,
     celular: f.celular,
     fone2: f.fone2,
@@ -198,7 +205,7 @@ export function PortalPessoaFields({
         <span>CPF</span>
         <input
           value={value.cpf}
-          onChange={(e) => set("cpf", e.target.value)}
+          onChange={(e) => set("cpf", formatCpf(e.target.value))}
           inputMode="numeric"
           disabled={disabled}
           aria-describedby="cpf-hint"
@@ -209,12 +216,15 @@ export function PortalPessoaFields({
       </label>
       <label className="portal-login-field">
         <span>Nascimento</span>
-        <input
-          type="date"
+        <PortalDateInput
           value={value.dtnasc}
-          onChange={(e) => set("dtnasc", e.target.value)}
+          onChange={(iso) => set("dtnasc", iso)}
           disabled={disabled}
+          aria-describedby="dtnasc-hint"
         />
+        <span id="dtnasc-hint" className="portal-field-hint">
+          dd/mm/aaaa
+        </span>
       </label>
       <label className="portal-login-field">
         <span>Sexo</span>
@@ -302,6 +312,20 @@ export function PortalPessoaFields({
           maxLength={2}
           disabled={disabled}
         />
+      </label>
+      <label className="portal-login-field">
+        <span>CEP</span>
+        <input
+          value={value.cep}
+          onChange={(e) => set("cep", formatCep(e.target.value))}
+          inputMode="numeric"
+          maxLength={9}
+          disabled={disabled}
+          aria-describedby="cep-hint"
+        />
+        <span id="cep-hint" className="portal-field-hint">
+          00000-000
+        </span>
       </label>
       <label className="portal-login-field">
         <span>Celular</span>

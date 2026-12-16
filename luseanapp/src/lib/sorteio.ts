@@ -1,3 +1,4 @@
+import { parseFlexibleDate } from "./br-date";
 import { sql } from "./db";
 
 export type SorteioPremioInput = {
@@ -44,12 +45,9 @@ function toOrdempr(value: unknown): number {
 }
 
 function parseDate(value: unknown): string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    throw new Error("DATA inválida (use YYYY-MM-DD).");
-  }
-  const d = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) throw new Error("DATA inválida.");
-  return value;
+  const iso = parseFlexibleDate(value, "DATA");
+  if (!iso) throw new Error("DATA inválida (use dd/mm/aaaa).");
+  return iso;
 }
 
 function normalizePremio(p: SorteioPremioInput) {

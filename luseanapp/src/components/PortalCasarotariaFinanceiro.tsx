@@ -10,6 +10,8 @@ import {
 import type { ContaRow } from "@/lib/casarotaria-conta";
 import type { LancamentoRow } from "@/lib/casarotaria-lancamento";
 import type { PessoaLookupMatch } from "@/lib/pessoa";
+import { isoToBrDate } from "@/lib/br-date";
+import { PortalDateInput } from "./PortalDateInput";
 import {
   SoftSeekCombo,
   softSeekKeyDown,
@@ -447,7 +449,7 @@ function LancamentosBlock({
 
   function fill(l: LancamentoRow) {
     setEditId(l.id);
-    setData(l.data);
+    setData(l.data ? String(l.data).slice(0, 10) : "");
     setTipo(l.tipo);
     setDescricao(l.descricao);
     setValor(fmtMoney(l.valor) || l.valor);
@@ -595,7 +597,7 @@ function LancamentosBlock({
   const options: SoftSeekOption[] = matches.map((m) => ({
     id: m.id,
     label: m.descricao,
-    detail: `${m.data} · ${m.tipo} · ${fmtMoney(m.valor)}`,
+    detail: `${isoToBrDate(m.data) || m.data} · ${m.tipo} · ${fmtMoney(m.valor)}`,
   }));
 
   const parteOptions: SoftSeekOption[] = parteMatches.map((m) => ({
@@ -661,10 +663,9 @@ function LancamentosBlock({
           <div className="portal-form-grid">
             <label className="portal-login-field">
               <span>Data</span>
-              <input
-                type="date"
+              <PortalDateInput
                 value={data}
-                onChange={(e) => setData(e.target.value)}
+                onChange={setData}
                 required
                 disabled={saving}
               />
@@ -853,7 +854,7 @@ function LancamentosBlock({
             <div>
               <strong>{l.descricao}</strong>
               <span className="portal-crud-meta">
-                {l.data} · {l.tipo} · R$ {fmtMoney(l.valor)} ·{" "}
+                {isoToBrDate(l.data) || l.data} · {l.tipo} · R$ {fmtMoney(l.valor)} ·{" "}
                 {l.conta_nome} · {l.origem_destino}
               </span>
             </div>

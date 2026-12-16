@@ -4,6 +4,8 @@ import { useState, type FormEvent } from "react";
 import { DOACAO_TIPOS, type DoacaoTipo } from "@/lib/casarotaria-api";
 import type { DoacaoRow } from "@/lib/casarotaria-doacao";
 import type { PessoaLookupMatch } from "@/lib/pessoa";
+import { isoToBrDate } from "@/lib/br-date";
+import { PortalDateInput } from "./PortalDateInput";
 import {
   SoftSeekCombo,
   softSeekKeyDown,
@@ -93,7 +95,7 @@ export function PortalCasarotariaDoacoes({
 
   function fill(d: DoacaoRow) {
     setEditId(d.id);
-    setData(d.data);
+    setData(d.data ? String(d.data).slice(0, 10) : "");
     setTipo(d.tipo);
     setDoadorId(d.doador_cdpes_id);
     setDoadorQ(d.doador_nome ?? "");
@@ -204,7 +206,7 @@ export function PortalCasarotariaDoacoes({
   const options: SoftSeekOption[] = matches.map((m) => ({
     id: m.id,
     label: m.descricao,
-    detail: `${m.data} · ${m.tipo} · ${m.doador_nome ?? ""}`,
+    detail: `${isoToBrDate(m.data) || m.data} · ${m.tipo} · ${m.doador_nome ?? ""}`,
   }));
 
   const doadorOptions: SoftSeekOption[] = doadorMatches.map((m) => ({
@@ -271,10 +273,9 @@ export function PortalCasarotariaDoacoes({
           <div className="portal-form-grid">
             <label className="portal-login-field">
               <span>Data</span>
-              <input
-                type="date"
+              <PortalDateInput
                 value={data}
-                onChange={(e) => setData(e.target.value)}
+                onChange={setData}
                 required
                 disabled={saving}
               />
@@ -424,7 +425,8 @@ export function PortalCasarotariaDoacoes({
               <div>
                 <strong>{d.descricao}</strong>
                 <span className="portal-crud-meta">
-                  {d.data} · {d.tipo === "material" ? "Material" : "Mão de obra"}{" "}
+                  {isoToBrDate(d.data) || d.data} ·{" "}
+                  {d.tipo === "material" ? "Material" : "Mão de obra"}{" "}
                   · {d.doador_nome}
                   {d.valor_estimado
                     ? ` · R$ ${fmtMoney(d.valor_estimado)}`

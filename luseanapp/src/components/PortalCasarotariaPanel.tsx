@@ -22,6 +22,7 @@ import type { PessoaLookupMatch } from "@/lib/pessoa";
 import { PortalCadastroPanel } from "./PortalCadastroPanel";
 import { PortalCasarotariaDoacoes } from "./PortalCasarotariaDoacoes";
 import { PortalCasarotariaFinanceiro } from "./PortalCasarotariaFinanceiro";
+import { PortalDateInput } from "./PortalDateInput";
 import {
   SoftSeekCombo,
   softSeekKeyDown,
@@ -197,7 +198,16 @@ export function PortalCasarotariaPanel() {
 
   return (
     <div className="portal-data portal-casarotaria">
-      <h2 className="portal-data-title">Casa Rotária — manutenção</h2>
+      <h2 className="portal-data-title portal-brand-row portal-brand-row-sm">
+        <img
+          src="/casarotaria/rotary-icon.jpg"
+          alt=""
+          width={28}
+          height={28}
+          className="portal-brand-icon portal-brand-icon-sm"
+        />
+        Casa Rotária — manutenção
+      </h2>
       <p className="portal-data-hint">
         Padrão chave → Inclusão/Alteração · soft-delete · softseek. Sexo M|F.
       </p>
@@ -630,7 +640,7 @@ function AssociadosSection({
     setPessoaQ(a.pessoa_nome ?? "");
     setClubeId(a.clube_id);
     setCargo(a.cargo);
-    setDtposse(a.dtposse ?? "");
+    setDtposse(a.dtposse ? String(a.dtposse).slice(0, 10) : "");
     setAtivo(a.ativo === "t");
     setObservacoes(a.observacoes ?? "");
     setModo("alteracao");
@@ -849,10 +859,9 @@ function AssociadosSection({
             {cargo !== "Sem Cargo" ? (
               <label className="portal-login-field">
                 <span>Data de posse</span>
-                <input
-                  type="date"
+                <PortalDateInput
                   value={dtposse}
-                  onChange={(e) => setDtposse(e.target.value)}
+                  onChange={setDtposse}
                   disabled={saving}
                 />
               </label>
@@ -976,7 +985,7 @@ function FamiliaresSection({
     setOrdem(String(f.ordem));
     setNome(f.nome);
     setSexo(f.sexo ?? "");
-    setDtnasc(f.dtnasc ?? "");
+    setDtnasc(f.dtnasc ? String(f.dtnasc).slice(0, 10) : "");
     setModo("alteracao");
     setExcluir(false);
   }
@@ -1133,10 +1142,9 @@ function FamiliaresSection({
             </label>
             <label className="portal-login-field">
               <span>Nascimento</span>
-              <input
-                type="date"
+              <PortalDateInput
                 value={dtnasc}
-                onChange={(e) => setDtnasc(e.target.value)}
+                onChange={setDtnasc}
                 disabled={saving}
               />
             </label>

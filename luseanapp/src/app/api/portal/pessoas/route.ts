@@ -106,6 +106,7 @@ export async function POST(request: Request) {
         endbai: body.endbai,
         endcid: body.endcid,
         enduf: body.enduf,
+        cep: body.cep,
         email: body.email,
         celular: body.celular,
         fone2: body.fone2,

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import type { SorteioRow } from "@/lib/sorteio";
+import { PortalDateInput } from "./PortalDateInput";
 
 type Modo = "idle" | "inclusao" | "alteracao";
 
@@ -93,7 +94,7 @@ export function PortalLusefinPremios({ onExit }: Props) {
       if (!res.ok || !data.ok) throw new Error(data.error || "Falha no lookup.");
       if (data.found && data.premios) {
         setSModo("alteracao");
-        setSData(data.data ?? "");
+        setSData(data.data ? String(data.data).slice(0, 10) : "");
         setSPremios(premiosFromRows(data.premios));
         setOkMsg("Concurso encontrado — modo Alteração.");
       } else {
@@ -149,7 +150,11 @@ export function PortalLusefinPremios({ onExit }: Props) {
       }
       if (data.sorteios) {
         setSModo("alteracao");
-        setSData(data.sorteios[0]?.data ?? sData);
+        setSData(
+          data.sorteios[0]?.data
+            ? String(data.sorteios[0].data).slice(0, 10)
+            : sData,
+        );
         setSPremios(premiosFromRows(data.sorteios));
         setSExcluir(false);
         setOkMsg("Gravado.");
@@ -202,10 +207,9 @@ export function PortalLusefinPremios({ onExit }: Props) {
               <div className="portal-form-grid">
                 <label>
                   Data
-                  <input
-                    type="date"
+                  <PortalDateInput
                     value={sData}
-                    onChange={(e) => setSData(e.target.value)}
+                    onChange={setSData}
                     required={!sExcluir}
                   />
                 </label>

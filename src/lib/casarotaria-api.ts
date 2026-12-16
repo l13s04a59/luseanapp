@@ -1,3 +1,4 @@
+import { parseFlexibleDate } from "./br-date";
 import type { requirePortalApiSession } from "./portal-api-auth";
 
 export function requireCasarotariaSession(
@@ -110,13 +111,8 @@ export function toPositiveInt(value: unknown, label: string): number {
 }
 
 export function parseOptionalDate(value: unknown, label: string): string | null {
-  if (value === null || value === undefined) return null;
-  const s = String(value).trim();
-  if (!s) return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) {
-    throw new Error(`${label} inválida (use YYYY-MM-DD).`);
-  }
-  return s;
+  // Accept ISO (YYYY-MM-DD) or Brazilian dd/mm/aaaa from portal forms.
+  return parseFlexibleDate(value, label);
 }
 
 export function parseDateTime(value: unknown, label: string): string {

@@ -275,7 +275,7 @@ function situacaoPage(useDatePicker: boolean): FormPage {
         type: useDatePicker ? "date" : "text",
         label: "Data de início do trabalho",
         required: true,
-        placeholder: useDatePicker ? undefined : "Ex.: 15/03/2023",
+        placeholder: useDatePicker ? undefined : "dd/mm/aaaa",
       },
       {
         id: "situacao_trabalho",
@@ -298,7 +298,7 @@ function situacaoPage(useDatePicker: boolean): FormPage {
         type: useDatePicker ? "date" : "text",
         label: "Quando ocorreu a demissão?",
         required: true,
-        placeholder: useDatePicker ? undefined : "Ex.: 10/01/2025",
+        placeholder: useDatePicker ? undefined : "dd/mm/aaaa",
         showWhen: (a) =>
           a.situacao_trabalho === "dispensado_sem_justa_causa" ||
           a.situacao_trabalho === "dispensado_com_justa_causa",
@@ -345,6 +345,7 @@ function situacaoPage(useDatePicker: boolean): FormPage {
         type: "text",
         label: "Quando você pediu demissão?",
         required: true,
+        placeholder: "dd/mm/aaaa",
         showWhen: (a) => a.situacao_trabalho === "pediu_demissao",
       },
       {
@@ -724,6 +725,7 @@ const gestantePage: FormPage = {
       type: "text",
       label: "Quando a empresa foi comunicada?",
       required: true,
+      placeholder: "dd/mm/aaaa",
       showWhen: (a) => isSim(a.informou_gravidez_empresa),
     },
     {
@@ -738,7 +740,7 @@ const gestantePage: FormPage = {
       type: "text",
       label: "Qual a data prevista para seu parto?",
       required: true,
-      placeholder: "Ex.: 15/05/2026",
+      placeholder: "dd/mm/aaaa",
     },
     {
       id: "ambiente_seguro_gravidez",
@@ -820,7 +822,7 @@ export const trabalhistaForm: FormDefinition = {
   gestante: false,
   title: "Direito Trabalhista",
   subtitle: "Questionário de triagem — SFraga Advocacia",
-  pages: [...sharedCore(true), danosPage],
+  pages: [...sharedCore(false), danosPage],
 };
 
 export const gestanteForm: FormDefinition = {
