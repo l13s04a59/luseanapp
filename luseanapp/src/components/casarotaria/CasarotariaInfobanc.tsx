@@ -130,9 +130,10 @@ export function CasarotariaInfobanc({
     }
     setError(null);
     if (tipocad === "F") {
+      // Shared softseek on public.cdpes (any owner_schema) — no Pessoas vínculo required.
       const data = await postJson<{ matches: PessoaLookupMatch[] }>(
         "/api/portal/pessoas/lookup",
-        { by: "nome", q: query, linkedOnly: true },
+        { by: "nome", q: query },
       );
       setMatches(data.matches);
       setActive(0);

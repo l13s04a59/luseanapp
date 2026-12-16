@@ -45,6 +45,10 @@ export type LinkedEmpresa = {
   inscricao_estadual: string | null;
   inscricao_municipal: string | null;
   observacoes: string | null;
+  /** public.cdemp.owner_schema — may differ from the session schema on shared softseek. */
+  owner_schema?: string | null;
+  /** Active `{schema}.empresa` vínculo for the caller's schema (softseek may return unlinked). */
+  linked?: boolean;
 };
 
 const CDEMP_SELECT = `
@@ -52,8 +56,45 @@ const CDEMP_SELECT = `
   e.contato_principal, e.telefone, e.email,
   e.end_logradouro, e.end_numero, e.end_complemento, e.end_bairro,
   e.end_cidade, e.end_uf, e.end_cep, e.site,
-  e.inscricao_estadual, e.inscricao_municipal, e.observacoes
+  e.inscricao_estadual, e.inscricao_municipal, e.observacoes,
+  e.owner_schema as owner_schema
 `;
+
+function normalizeLinkedEmpresa(row: LinkedEmpresa): LinkedEmpresa {
+  return {
+    ...row,
+    cdemp_id: Number(row.cdemp_id),
+    owner_schema:
+      row.owner_schema == null || row.owner_schema === ""
+        ? null
+        : String(row.owner_schema),
+    linked: Boolean(row.linked),
+  };
+}
+
+function packEmpresaMatches(matches: LinkedEmpresa[], truncated?: boolean) {
+  if (matches.length === 0) {
+    return {
+      found: false as const,
+      modo: "inclusao" as const,
+      matches: [] as LinkedEmpresa[],
+    };
+  }
+  if (matches.length === 1) {
+    return {
+      found: true as const,
+      modo: "alteracao" as const,
+      record: matches[0],
+      matches,
+    };
+  }
+  return {
+    found: true as const,
+    modo: "lista" as const,
+    matches,
+    ...(truncated ? { truncated: true } : {}),
+  };
+}
 
 function assertSchema(schema: string): asserts schema is PortalSchemaId {
   if (!(PORTAL_SCHEMA_IDS as readonly string[]).includes(schema)) {
@@ -441,50 +482,23 @@ export async function softDeleteEmpresaLink(
   return Boolean(rows[0]);
 }
 
-export async function lookupEmpresaByCnpj(
-  schema: string,
-  cnpjRaw: string,
-): Promise<{
-  found: boolean;
-  modo: "inclusao" | "alteracao" | "lista";
-  record?: LinkedEmpresa;
-  matches?: LinkedEmpresa[];
-  truncated?: boolean;
-}> {
-  assertSchema(schema);
-  const cnpj = requireValidCnpj(cnpjRaw);
-
-  const tenantFrom =
-    schema === "lusefin"
-      ? `from public.cdemp e`
-      : `from ${schema}.empresa l join public.cdemp e on e.id = l.cdemp_id and l.is_deleted = 'f'`;
-
-  const rows = await sql<LinkedEmpresa>(
-    `select ${CDEMP_SELECT}
-     ${tenantFrom}
-     where e.is_deleted = 'f' and e.owner_schema = $1 and e.cnpj = $2
-     limit 1`,
-    [schema, cnpj],
-  );
-  if (rows[0]) {
-    return {
-      found: true,
-      modo: "alteracao",
-      record: rows[0],
-      matches: [rows[0]],
-    };
-  }
-  return { found: false, modo: "inclusao", matches: [] };
-}
-
 /**
- * Tenant-scoped empresa lookup: CNPJ exact or softseek on razão social OR nome fantasia.
- * Only returns rows authorized to `schema`.
- * Listings display coalesce(nome_fantasia, razao_social).
+ * Company lookup: CNPJ exact (digits-normalized) or softseek on razão social / nome fantasia.
+ * - lusefin: tenant-owned public.cdemp only (owner_schema='lusefin').
+ * - sfragaadv/casarotaria:
+ *   - default: shared softseek on non-deleted public.cdemp (any owner_schema);
+ *     left-joins `{schema}.empresa` for linked flag.
+ *   - linkedOnly: INNER JOIN `{schema}.empresa` — only companies already cadastradas
+ *     em Empresas (any owner_schema). Use for domain pickers that require vínculo.
  */
 export async function lookupEmpresa(
   schema: string,
-  input: { by: "cnpj" | "nome_fantasia" | "nome"; q: string },
+  input: {
+    by: "cnpj" | "nome_fantasia" | "nome";
+    q: string;
+    /** When true (link schemas only): restrict to active `{schema}.empresa` rows. */
+    linkedOnly?: boolean;
+  },
 ): Promise<{
   found: boolean;
   modo: "inclusao" | "alteracao" | "lista";
@@ -496,49 +510,146 @@ export async function lookupEmpresa(
   const q = String(input.q ?? "").trim();
   if (!q) throw new Error("Informe CNPJ ou nome fantasia para buscar.");
 
-  if (input.by === "cnpj") {
-    const byCnpj = await lookupEmpresaByCnpj(schema, q);
-    return {
-      found: byCnpj.found,
-      modo: byCnpj.modo,
-      record: byCnpj.record,
-      matches: byCnpj.matches ?? (byCnpj.record ? [byCnpj.record] : []),
-      truncated: byCnpj.truncated,
-    };
+  // LuseFin entidades: stay on own owner_schema.
+  if (schema === "lusefin") {
+    if (input.by === "cnpj") {
+      const cnpj = requireValidCnpj(q);
+      const rows = await sql<LinkedEmpresa>(
+        `select ${CDEMP_SELECT}, true as linked
+         from public.cdemp e
+         where e.is_deleted = 'f' and e.owner_schema = $1 and e.cnpj = $2
+         limit 1`,
+        [schema, cnpj],
+      );
+      return packEmpresaMatches(rows.map(normalizeLinkedEmpresa));
+    }
+
+    const pattern = `%${escapeLike(q)}%`;
+    const limit = 40;
+    const rows = await sql<LinkedEmpresa>(
+      `select ${CDEMP_SELECT}, true as linked
+       from public.cdemp e
+       where e.is_deleted = 'f'
+         and e.owner_schema = $1
+         and (e.razao_social ilike $2 escape '\\'
+              or e.nome_fantasia ilike $2 escape '\\')
+       order by coalesce(e.nome_fantasia, e.razao_social), e.razao_social, e.id
+       limit $3`,
+      [schema, pattern, limit + 1],
+    );
+    const truncated = rows.length > limit;
+    return packEmpresaMatches(
+      (truncated ? rows.slice(0, limit) : rows).map(normalizeLinkedEmpresa),
+      truncated,
+    );
   }
 
-  const tenantFrom =
-    schema === "lusefin"
-      ? `from public.cdemp e`
-      : `from ${schema}.empresa l join public.cdemp e on e.id = l.cdemp_id and l.is_deleted = 'f'`;
+  assertLinkSchema(schema);
+  const linkTable = `${schema}.empresa`;
+
+  if (input.linkedOnly) {
+    const linkedFrom = `from ${linkTable} l
+      join public.cdemp e on e.id = l.cdemp_id`;
+    const linkedWhere = `l.is_deleted = 'f' and e.is_deleted = 'f'`;
+    const linkedOrder = `order by coalesce(e.nome_fantasia, e.razao_social), e.razao_social, e.id`;
+
+    if (input.by === "cnpj") {
+      const cnpj = requireValidCnpj(q);
+      const limit = 40;
+      const rows = await sql<LinkedEmpresa>(
+        `select ${CDEMP_SELECT}, true as linked
+         ${linkedFrom}
+         where ${linkedWhere} and e.cnpj = $1
+         ${linkedOrder}
+         limit $2`,
+        [cnpj, limit + 1],
+      );
+      const truncated = rows.length > limit;
+      return packEmpresaMatches(
+        (truncated ? rows.slice(0, limit) : rows).map(normalizeLinkedEmpresa),
+        truncated,
+      );
+    }
+
+    const pattern = `%${escapeLike(q)}%`;
+    const limit = 40;
+    const rows = await sql<LinkedEmpresa>(
+      `select ${CDEMP_SELECT}, true as linked
+       ${linkedFrom}
+       where ${linkedWhere}
+         and (e.razao_social ilike $1 escape '\\'
+              or e.nome_fantasia ilike $1 escape '\\')
+       ${linkedOrder}
+       limit $2`,
+      [pattern, limit + 1],
+    );
+    const truncated = rows.length > limit;
+    return packEmpresaMatches(
+      (truncated ? rows.slice(0, limit) : rows).map(normalizeLinkedEmpresa),
+      truncated,
+    );
+  }
+
+  const sharedFrom = `from public.cdemp e
+    left join ${linkTable} l on l.cdemp_id = e.id and l.is_deleted = 'f'`;
+  const linkedExpr = `(l.cdemp_id is not null) as linked`;
+  const preferOwn = `order by (e.owner_schema = $1) desc, (l.cdemp_id is not null) desc,
+    coalesce(e.nome_fantasia, e.razao_social), e.razao_social, e.id`;
+
+  if (input.by === "cnpj") {
+    const cnpj = requireValidCnpj(q);
+    const limit = 40;
+    const rows = await sql<LinkedEmpresa>(
+      `select ${CDEMP_SELECT}, ${linkedExpr}
+       ${sharedFrom}
+       where e.is_deleted = 'f' and e.cnpj = $2
+       ${preferOwn}
+       limit $3`,
+      [schema, cnpj, limit + 1],
+    );
+    const truncated = rows.length > limit;
+    return packEmpresaMatches(
+      (truncated ? rows.slice(0, limit) : rows).map(normalizeLinkedEmpresa),
+      truncated,
+    );
+  }
 
   const pattern = `%${escapeLike(q)}%`;
   const limit = 40;
   const rows = await sql<LinkedEmpresa>(
-    `select ${CDEMP_SELECT}
-     ${tenantFrom}
+    `select ${CDEMP_SELECT}, ${linkedExpr}
+     ${sharedFrom}
      where e.is_deleted = 'f'
-       and e.owner_schema = $1
        and (e.razao_social ilike $2 escape '\\'
             or e.nome_fantasia ilike $2 escape '\\')
-     order by coalesce(e.nome_fantasia, e.razao_social), e.razao_social, e.id
+     ${preferOwn}
      limit $3`,
     [schema, pattern, limit + 1],
   );
   const truncated = rows.length > limit;
-  const matches = truncated ? rows.slice(0, limit) : rows;
-  if (matches.length === 0) {
-    return { found: false, modo: "inclusao", matches: [] };
-  }
-  if (matches.length === 1) {
-    return {
-      found: true,
-      modo: "alteracao",
-      record: matches[0],
-      matches,
-    };
-  }
-  return { found: true, modo: "lista", matches, truncated };
+  return packEmpresaMatches(
+    (truncated ? rows.slice(0, limit) : rows).map(normalizeLinkedEmpresa),
+    truncated,
+  );
+}
+
+/** @deprecated Prefer lookupEmpresa({ by: 'cnpj', q }) — kept for call sites. */
+export async function lookupEmpresaByCnpj(
+  schema: string,
+  cnpjRaw: string,
+  linkedOnly?: boolean,
+): Promise<{
+  found: boolean;
+  modo: "inclusao" | "alteracao" | "lista";
+  record?: LinkedEmpresa;
+  matches?: LinkedEmpresa[];
+  truncated?: boolean;
+}> {
+  return lookupEmpresa(schema, {
+    by: "cnpj",
+    q: cnpjRaw,
+    linkedOnly,
+  });
 }
 
 export async function countLinkedEmpresas(
