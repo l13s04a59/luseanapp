@@ -295,3 +295,13 @@ CREATE POLICY doacao_portal_schema ON casarotaria.doacao
   FOR ALL
   USING (current_setting('app.portal_schema', true) = 'casarotaria')
   WITH CHECK (current_setting('app.portal_schema', true) = 'casarotaria');
+
+-- Bookkeeping: same version id as migrations/014_casarotaria_movimentos.sql so the app skips re-apply.
+CREATE SCHEMA IF NOT EXISTS sfragaadv;
+CREATE TABLE IF NOT EXISTS sfragaadv.schema_migrations (
+  name text PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO sfragaadv.schema_migrations (name)
+VALUES ('014_casarotaria_movimentos.sql')
+ON CONFLICT DO NOTHING;

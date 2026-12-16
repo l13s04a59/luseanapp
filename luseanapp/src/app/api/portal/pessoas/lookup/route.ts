@@ -3,7 +3,7 @@ import { readJsonBodyLimited } from "@/lib/cursor-api-auth";
 import { withPortalSchema } from "@/lib/db";
 import { lookupPessoa } from "@/lib/pessoa";
 import { requirePortalApiSession } from "@/lib/portal-api-auth";
-import { portalErrorStatus } from "@/lib/portal-errors";
+import { portalErrorMessage, portalErrorStatus } from "@/lib/portal-errors";
 
 export const runtime = "nodejs";
 
@@ -44,8 +44,7 @@ export async function POST(request: Request) {
       { headers: { "cache-control": "private, no-store" } },
     );
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Falha no lookup de pessoa.";
+    const message = portalErrorMessage(error, "Falha no lookup de pessoa.");
     return NextResponse.json(
       { error: message },
       { status: portalErrorStatus(error, 400) },

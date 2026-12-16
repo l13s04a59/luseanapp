@@ -514,3 +514,13 @@ CREATE POLICY agenda_portal_schema ON casarotaria.agenda
   FOR ALL
   USING (current_setting('app.portal_schema', true) = 'casarotaria')
   WITH CHECK (current_setting('app.portal_schema', true) = 'casarotaria');
+
+-- Bookkeeping: same version id as migrations/013_casarotaria_domain.sql so the app skips re-apply.
+CREATE SCHEMA IF NOT EXISTS sfragaadv;
+CREATE TABLE IF NOT EXISTS sfragaadv.schema_migrations (
+  name text PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO sfragaadv.schema_migrations (name)
+VALUES ('013_casarotaria_domain.sql')
+ON CONFLICT DO NOTHING;

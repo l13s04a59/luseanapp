@@ -32,3 +32,13 @@ CREATE POLICY cdpes_portal_update ON public.cdpes
 CREATE POLICY cdpes_portal_delete ON public.cdpes
   FOR DELETE
   USING (owner_schema = current_setting('app.portal_schema', true));
+
+-- Bookkeeping: same version id as migrations/018_cdpes_shared_select_rls.sql so the app skips re-apply.
+CREATE SCHEMA IF NOT EXISTS sfragaadv;
+CREATE TABLE IF NOT EXISTS sfragaadv.schema_migrations (
+  name text PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO sfragaadv.schema_migrations (name)
+VALUES ('018_cdpes_shared_select_rls.sql')
+ON CONFLICT DO NOTHING;

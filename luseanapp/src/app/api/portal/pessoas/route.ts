@@ -3,7 +3,7 @@ import { readJsonBodyLimited } from "@/lib/cursor-api-auth";
 import { withPortalSchema } from "@/lib/db";
 import { LUSEFIN_NO_LINK_MESSAGE } from "@/lib/lusefin-api";
 import { requirePortalApiSession } from "@/lib/portal-api-auth";
-import { portalErrorStatus } from "@/lib/portal-errors";
+import { portalErrorMessage, portalErrorStatus } from "@/lib/portal-errors";
 import {
   getPessoaById,
   listLinkedPessoas,
@@ -39,8 +39,7 @@ export async function GET(request: Request) {
       { headers: { "cache-control": "private, no-store" } },
     );
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Falha ao listar pessoas.";
+    const message = portalErrorMessage(error, "Falha ao listar pessoas.");
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
@@ -151,8 +150,7 @@ export async function POST(request: Request) {
       });
     });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Falha ao gravar pessoa.";
+    const message = portalErrorMessage(error, "Falha ao gravar pessoa.");
     return NextResponse.json(
       { error: message },
       { status: portalErrorStatus(error, 400) },

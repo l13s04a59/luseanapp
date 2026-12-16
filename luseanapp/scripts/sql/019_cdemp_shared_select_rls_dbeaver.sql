@@ -32,3 +32,13 @@ CREATE POLICY cdemp_portal_update ON public.cdemp
 CREATE POLICY cdemp_portal_delete ON public.cdemp
   FOR DELETE
   USING (owner_schema = current_setting('app.portal_schema', true));
+
+-- Bookkeeping: same version id as migrations/019_cdemp_shared_select_rls.sql so the app skips re-apply.
+CREATE SCHEMA IF NOT EXISTS sfragaadv;
+CREATE TABLE IF NOT EXISTS sfragaadv.schema_migrations (
+  name text PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO sfragaadv.schema_migrations (name)
+VALUES ('019_cdemp_shared_select_rls.sql')
+ON CONFLICT DO NOTHING;

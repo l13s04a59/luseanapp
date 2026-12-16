@@ -16,3 +16,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS cdemp_cnpj_active_uidx
   WHERE is_deleted = 'f';
 
 COMMIT;
+
+-- Bookkeeping: same version id as migrations/017_cdpes_cdemp_unique_per_owner.sql so the app skips re-apply.
+CREATE SCHEMA IF NOT EXISTS sfragaadv;
+CREATE TABLE IF NOT EXISTS sfragaadv.schema_migrations (
+  name text PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO sfragaadv.schema_migrations (name)
+VALUES ('017_cdpes_cdemp_unique_per_owner.sql')
+ON CONFLICT DO NOTHING;
