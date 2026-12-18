@@ -24,4 +24,11 @@ MVP estática: sem Node e sem `LUSEAN_URL`. Login real, cookie de sessão e pré
 dados (pessoas via `sfragaadv.pessoa`) rodam na app Next (`/portal`) com o secret
 `LUSEAN_URL` no servidor — nunca no HTML/JS do browser.
 
-Detalhes: Project store `docs/portal-esquemas.md` e `docs/portal-primeiro-login.md`.
+**Produção multi-tenant (VPS / EasyPanel):** o app Node único deriva o schema do
+Host (`{schema}.lusean.com.br` → `casarotaria` | `sfragaadv` | `lusefin`). Cookie
+host-only (sem `Domain=.lusean.com.br`). Em hosts sem label de tenant (ex.
+`localhost`, `*.apps.grok.bot`) o comportamento legado permanece. Esta pasta
+estática **não** é o deploy real do portal.
+
+Detalhes: Project store `docs/portal-esquemas.md`, `docs/portal-primeiro-login.md`
+e `docs/hostinger-subdominios-plan.md`.

@@ -149,6 +149,11 @@ export async function verifySession(
   }
 }
 
+/**
+ * Cookie options for `lusean_session`.
+ * Intentionally omits `domain` so the cookie is host-only (not shared across
+ * `*.lusean.com.br` subdomains).
+ */
 export function sessionCookieOptions(maxAge = SESSION_MAX_AGE_SEC) {
   return {
     httpOnly: true,

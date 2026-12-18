@@ -13,6 +13,7 @@ import {
   recordLoginFailure,
   recordLoginSuccess,
 } from "@/lib/login-throttle";
+import { tenantFromRequest } from "@/lib/tenant-host";
 
 export const runtime = "nodejs";
 
@@ -41,6 +42,7 @@ export async function POST(request: Request) {
     const login = typeof body.login === "string" ? body.login : "";
     const password = typeof body.password === "string" ? body.password : "";
     const ip = clientIpFromRequest(request);
+    const tenant = tenantFromRequest(request);
 
     if (!login.trim() || !password) {
       return NextResponse.json(
@@ -63,6 +65,16 @@ export async function POST(request: Request) {
       );
     }
 
+    // Host tenant (e.g. casarotaria.lusean.com.br): reject cross-schema login.
+    // Hosts without a tenant label (localhost, *.apps.grok.bot) keep legacy behavior.
+    if (tenant && user.schema !== tenant) {
+      recordLoginFailure(ip, login);
+      return NextResponse.json(
+        { error: "Login ou senha inválidos." },
+        { status: 401 },
+      );
+    }
+
     recordLoginSuccess(ip, login);
 
     const token = await signSession({
@@ -76,6 +88,7 @@ export async function POST(request: Request) {
       schema: user.schema,
       redirect: `/portal/${user.schema}`,
     });
+    // Host-only cookie (no Domain=) — isolates sessions across *.lusean.com.br.
     res.cookies.set(SESSION_COOKIE, token, sessionCookieOptions());
     return res;
   } catch (error) {

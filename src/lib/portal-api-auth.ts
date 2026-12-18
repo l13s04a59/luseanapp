@@ -5,6 +5,7 @@ import {
   type SessionPayload,
 } from "./auth-session";
 import { isPortalSchemaId, type PortalSchemaId } from "./portal-schemas";
+import { tenantFromRequest } from "./tenant-host";
 
 export type PortalApiAuth =
   | { ok: true; session: SessionPayload; schema: PortalSchemaId }
@@ -21,6 +22,14 @@ export async function requirePortalApiSession(
   }
   if (!isPortalSchemaId(session.schema)) {
     return { ok: false, status: 403, error: "Schema da sessão inválido." };
+  }
+  const tenant = tenantFromRequest(request);
+  if (tenant && session.schema !== tenant) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Sessão inválida para este sistema.",
+    };
   }
   return { ok: true, session, schema: session.schema };
 }
