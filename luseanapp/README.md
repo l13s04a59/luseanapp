@@ -35,6 +35,10 @@ UI em português. Login em `public.app_user` (bcrypt); a sessão carrega um úni
 
 Primeiro usuário: `scripts/create-app-user.mjs` (bcrypt via env). Ver Project store `docs/portal-primeiro-login.md`.
 
+### Host / subdomínio (tenant)
+
+Em `{schema}.lusean.com.br` o portal amarra Host ↔ `schema_permitido` (login e middleware). Cookies continuam host-only. Em hosts sem tenant (ex. `luseanapp.apps.grok.bot`, `localhost`) o comportamento atual permanece. Ver `src/lib/tenant-host.ts` e Project store `docs/hostinger-subdominios-plan.md`.
+
 ### Hostinger (estático) — site **app-lusean**
 
 Pasta `hostinger/app-lusean/` (HTML/CSS) espelha a tela de login (sem auth real). Passo a passo: `hostinger/README.md` e Project store `docs/portal-esquemas.md`.

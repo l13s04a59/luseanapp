@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { PortalLoginForm } from "@/components/PortalLoginForm";
-import { getPortalSession } from "@/lib/portal-auth";
+import { getPortalSession, getRequestTenant } from "@/lib/portal-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -14,15 +14,24 @@ type PageProps = {
 };
 
 export default async function PortalPage({ searchParams }: PageProps) {
+  const tenant = await getRequestTenant();
   const session = await getPortalSession();
-  if (session) {
+  // On tenant hosts, only follow a session that matches the Host schema.
+  if (session && (!tenant || session.schema === tenant)) {
     redirect(`/portal/${session.schema}`);
   }
 
   const params = await searchParams;
-  const nextPath =
+  const nextCandidate =
     typeof params.next === "string" && params.next.startsWith("/portal/")
       ? params.next
+      : null;
+  const nextPath =
+    nextCandidate &&
+    (!tenant ||
+      nextCandidate === `/portal/${tenant}` ||
+      nextCandidate === `/portal/${tenant}/`)
+      ? nextCandidate
       : null;
 
   return (
