@@ -29,6 +29,16 @@ npm run dev
 
 Preferir `LUSEAN_URL` (Postgres lusean). Sem URL externa válida, o envio usa PGlite em memória (demo local).
 
+### Build e migração (EasyPanel / Nixpacks)
+
+`npm run build` executa só `next build` — o Docker build **não** precisa de Postgres. Depois do deploy, com `LUSEAN_URL` definido no serviço, rode **uma vez**:
+
+```bash
+npm run migrate
+```
+
+A lógica de `scripts/migrate.mjs` continua a mesma; o app também aplica migrações no primeiro connect.
+
 ### Portal — LUSEAN SISTEMAS
 
 UI em português. Login em `public.app_user` (bcrypt); a sessão carrega um único `schema_permitido` (`sfragaadv` | `lusefin` | `casarotaria`). Cadastros de pessoas/empresas nos três ambientes; prévia extra só em SFRAGA ADVOCACIA.

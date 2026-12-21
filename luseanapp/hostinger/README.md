@@ -30,5 +30,9 @@ host-only (sem `Domain=.lusean.com.br`). Em hosts sem label de tenant (ex.
 `localhost`, `*.apps.grok.bot`) o comportamento legado permanece. Esta pasta
 estática **não** é o deploy real do portal.
 
+Build EasyPanel/Nixpacks: `npm run build` só faz `next build` (sem Postgres no
+Docker build). Depois do deploy, com `LUSEAN_URL` no serviço, rode uma vez
+`npm run migrate`.
+
 Detalhes: Project store `docs/portal-esquemas.md`, `docs/portal-primeiro-login.md`
 e `docs/hostinger-subdominios-plan.md`.
