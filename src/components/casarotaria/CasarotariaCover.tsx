@@ -81,24 +81,22 @@ export function CasarotariaCover() {
             />
           </label>
 
-          <div className="cr-cover-password-row">
-            <label className="cr-cover-field">
-              <span className="sr-only">Senha</span>
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                placeholder="Senha"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                disabled={pending}
-              />
-            </label>
-            <button className="cr-cover-submit" type="submit" disabled={pending}>
-              {pending ? "Entrando…" : "Entrar"}
-            </button>
-          </div>
+          <label className="cr-cover-field">
+            <span className="sr-only">Senha</span>
+            <input
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Senha"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              disabled={pending}
+            />
+          </label>
+          <button className="cr-cover-submit" type="submit" disabled={pending}>
+            {pending ? "Entrando…" : "Entrar"}
+          </button>
 
           {error ? (
             <p className="cr-cover-error" role="alert">

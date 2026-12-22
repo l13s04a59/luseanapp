@@ -1269,15 +1269,9 @@ a {
   outline-offset: 1px;
 }
 
-.cr-cover-password-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.55rem;
-  align-items: stretch;
-}
-
 .cr-cover-submit {
   appearance: none;
+  width: 100%;
   border: 0;
   border-radius: 0.4rem;
   padding: 0.7rem 1.05rem;
@@ -1286,7 +1280,6 @@ a {
   color: #fff;
   background: #0d5c3d;
   cursor: pointer;
-  white-space: nowrap;
 }
 
 .cr-cover-submit:disabled {
@@ -1309,10 +1302,6 @@ a {
 
   .cr-cover-rotary-text {
     text-align: center;
-  }
-
-  .cr-cover-password-row {
-    grid-template-columns: 1fr;
   }
 }
 
