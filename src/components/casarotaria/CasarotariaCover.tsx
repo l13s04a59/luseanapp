@@ -47,7 +47,7 @@ export function CasarotariaCover() {
     <main className="cr-cover">
       <div className="cr-cover-stack">
         <img
-          src="/casarotaria/lusean-mono.png"
+          src="/casarotaria/lusean-logo.png"
           alt="LUSEAN Tecnologia e Negócios Ltda"
           className="cr-cover-lusean"
         />
