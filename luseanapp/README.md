@@ -13,9 +13,10 @@ Monorepo / app Next.js (App Router) do **LUSEAN SISTEMAS**: portal multi-esquema
 ## Rotas
 
 - `/` — entrada dos formulários SFraga (vertical advocacia)
-- `/portal` — **LUSEAN SISTEMAS** (login; redireciona só ao `schema_permitido`). No host `casarotaria`, redireciona para `/portal/casarotaria`.
+- `/portal` — **LUSEAN SISTEMAS** (login; redireciona só ao `schema_permitido`). No host `casarotaria`, redireciona para `/portal/casarotaria`. No host `lusefin`, redireciona para `/portal/lusefin`.
 - `/portal/casarotaria` — página de rosto (login) sem sessão; com sessão `casarotaria`, o app Casa Rotária
-- `/portal/sfragaadv`, `/portal/lusefin` — cadastro de pessoas/empresas (+ prévia em sfragaadv)
+- `/portal/lusefin` — página de rosto (login) sem sessão; com sessão `lusefin`, o app LuseFin (cotas etc.)
+- `/portal/sfragaadv` — cadastro de pessoas/empresas (+ prévia em sfragaadv)
 - `/formulario/trabalhista`, `/formulario/gestante` — intake SFraga → `sfragaadv.reclamante`
 - `/obrigado` — confirmação após envio
 

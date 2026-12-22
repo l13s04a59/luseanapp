@@ -26,7 +26,11 @@ export async function requirePortalSession(): Promise<SessionPayload> {
   if (!session) redirect("/portal");
   const tenant = await getRequestTenant();
   if (tenant && session.schema !== tenant) {
-    redirect(tenant === "casarotaria" ? "/portal/casarotaria" : "/portal");
+    redirect(
+      tenant === "casarotaria" || tenant === "lusefin"
+        ? `/portal/${tenant}`
+        : "/portal",
+    );
   }
   return session;
 }

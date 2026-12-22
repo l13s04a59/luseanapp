@@ -3,7 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-export function PortalLogoutButton() {
+export function PortalLogoutButton({
+  redirectTo = "/portal",
+}: {
+  redirectTo?: string;
+}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
 
@@ -12,7 +16,7 @@ export function PortalLogoutButton() {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {
-      router.replace("/portal");
+      router.replace(redirectTo);
       router.refresh();
       setPending(false);
     }

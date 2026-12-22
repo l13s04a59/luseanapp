@@ -79,7 +79,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // Casarotaria cover: only schema_permitido = casarotaria.
+    // Cover login: only the schema_permitido matching expectedSchema.
     if (
       expectedSchema &&
       isPortalSchemaId(expectedSchema) &&

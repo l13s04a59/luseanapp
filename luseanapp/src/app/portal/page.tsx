@@ -16,9 +16,9 @@ type PageProps = {
 export default async function PortalPage({ searchParams }: PageProps) {
   const tenant = await getRequestTenant();
   const session = await getPortalSession();
-  // Casarotaria login lives on the module path (cover + app).
-  if (tenant === "casarotaria") {
-    redirect("/portal/casarotaria");
+  // Cover login lives on the module path (cover + app).
+  if (tenant === "casarotaria" || tenant === "lusefin") {
+    redirect(`/portal/${tenant}`);
   }
   // On tenant hosts, only follow a session that matches the Host schema.
   if (session && (!tenant || session.schema === tenant)) {
