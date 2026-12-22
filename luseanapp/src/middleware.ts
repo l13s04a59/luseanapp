@@ -8,8 +8,14 @@ import {
 import { isPortalSchemaId } from "@/lib/portal-schemas";
 import { tenantFromRequest } from "@/lib/tenant-host";
 
+function hasCoverLogin(
+  schema: string | null | undefined,
+): schema is "casarotaria" | "lusefin" {
+  return schema === "casarotaria" || schema === "lusefin";
+}
+
 function portalLoginPath(tenant: ReturnType<typeof tenantFromRequest>): string {
-  return tenant === "casarotaria" ? "/portal/casarotaria" : "/portal";
+  return hasCoverLogin(tenant) ? `/portal/${tenant}` : "/portal";
 }
 
 function clearSessionRedirect(request: NextRequest, pathname = "/portal") {
@@ -28,10 +34,10 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const tenant = tenantFromRequest(request);
 
-  // Casarotaria host: login lives on /portal/casarotaria (cover + app).
-  if (pathname === "/portal" && tenant === "casarotaria") {
+  // Cover hosts: login lives on /portal/{schema} (cover + app).
+  if (pathname === "/portal" && hasCoverLogin(tenant)) {
     const url = request.nextUrl.clone();
-    url.pathname = "/portal/casarotaria";
+    url.pathname = `/portal/${tenant}`;
     url.search = "";
     return NextResponse.redirect(url);
   }
@@ -84,8 +90,8 @@ export async function middleware(request: NextRequest) {
     }
 
     if (!session) {
-      // Cover/login for Casa Rotária is the same path as the app.
-      if (schema === "casarotaria") {
+      // Cover/login for Casa Rotária and LuseFin is the same path as the app.
+      if (hasCoverLogin(schema)) {
         return NextResponse.next();
       }
       const url = request.nextUrl.clone();

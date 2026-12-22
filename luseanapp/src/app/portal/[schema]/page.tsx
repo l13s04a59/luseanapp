@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { CasarotariaCover } from "@/components/casarotaria/CasarotariaCover";
+import { LusefinCover } from "@/components/lusefin/LusefinCover";
 import { PortalCadastroPanel } from "@/components/PortalCadastroPanel";
 import { PortalCasarotariaPanel } from "@/components/PortalCasarotariaPanel";
 import { PortalLogoutButton } from "@/components/PortalLogoutButton";
@@ -64,6 +65,41 @@ export default async function PortalSchemaPage({ params }: PageProps) {
     return <CasarotariaCover />;
   }
 
+  if (schema.id === "lusefin") {
+    const tenant = await getRequestTenant();
+    const session = await getPortalSession();
+    if (tenant && tenant !== "lusefin") {
+      redirect(`/portal/${tenant}`);
+    }
+    if (
+      session &&
+      session.schema === "lusefin" &&
+      (!tenant || session.schema === tenant)
+    ) {
+      return (
+        <main className="portal">
+          <section className="portal-hero portal-hero-wide">
+            <p className="portal-eyebrow">Ambiente liberado</p>
+            <h1 className="portal-brand portal-brand-sm">{schema.label}</h1>
+            <p className="portal-lead">
+              Schema <code className="portal-schema-code">{schema.id}</code>
+              {" · "}
+              usuário <code className="portal-schema-code">{session.login}</code>
+            </p>
+            <PortalLusefinFlow />
+            <div className="portal-actions portal-actions-center">
+              <PortalLogoutButton redirectTo="/portal/lusefin" />
+            </div>
+          </section>
+        </main>
+      );
+    }
+    if (session && session.schema !== "lusefin") {
+      redirect(`/portal/${session.schema}`);
+    }
+    return <LusefinCover />;
+  }
+
   const session = await requirePortalSchemaAccess(schema.id);
 
   const overview =
@@ -82,11 +118,7 @@ export default async function PortalSchemaPage({ params }: PageProps) {
           usuário <code className="portal-schema-code">{session.login}</code>
         </p>
 
-        {schema.id === "lusefin" ? (
-          <PortalLusefinFlow />
-        ) : (
-          <PortalCadastroPanel schema={schema.id} schemaLabel={schema.label} />
-        )}
+        <PortalCadastroPanel schema={schema.id} schemaLabel={schema.label} />
 
         {overview ? <SfragaOverviewPanel overview={overview} /> : null}
 

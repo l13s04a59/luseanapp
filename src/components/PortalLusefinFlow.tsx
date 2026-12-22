@@ -173,7 +173,7 @@ export function PortalLusefinFlow() {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {
-      router.replace("/portal");
+      router.replace("/portal/lusefin");
       router.refresh();
       setBusy(false);
     }
