@@ -1,11 +1,16 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { CasarotariaCover } from "@/components/casarotaria/CasarotariaCover";
 import { PortalCadastroPanel } from "@/components/PortalCadastroPanel";
 import { PortalCasarotariaPanel } from "@/components/PortalCasarotariaPanel";
 import { PortalLogoutButton } from "@/components/PortalLogoutButton";
 import { PortalLusefinFlow } from "@/components/PortalLusefinFlow";
 import { SfragaOverviewPanel } from "@/components/SfragaOverviewPanel";
 import { getPortalSchema } from "@/lib/portal-schemas";
-import { requirePortalSchemaAccess } from "@/lib/portal-auth";
+import {
+  getPortalSession,
+  getRequestTenant,
+  requirePortalSchemaAccess,
+} from "@/lib/portal-auth";
 import { getSfragaOverview } from "@/lib/portal-sfraga-overview";
 
 export const dynamic = "force-dynamic";
@@ -36,20 +41,35 @@ export default async function PortalSchemaPage({ params }: PageProps) {
   const schema = getPortalSchema(id);
   if (!schema) notFound();
 
+  if (schema.id === "casarotaria") {
+    const tenant = await getRequestTenant();
+    const session = await getPortalSession();
+    if (tenant && tenant !== "casarotaria") {
+      redirect(`/portal/${tenant}`);
+    }
+    if (
+      session &&
+      session.schema === "casarotaria" &&
+      (!tenant || session.schema === tenant)
+    ) {
+      return (
+        <main className="cr-page">
+          <PortalCasarotariaPanel />
+        </main>
+      );
+    }
+    if (session && session.schema !== "casarotaria") {
+      redirect(`/portal/${session.schema}`);
+    }
+    return <CasarotariaCover />;
+  }
+
   const session = await requirePortalSchemaAccess(schema.id);
 
   const overview =
     schema.hasDataPreview && schema.id === "sfragaadv"
       ? await getSfragaOverview()
       : null;
-
-  if (schema.id === "casarotaria") {
-    return (
-      <main className="cr-page">
-        <PortalCasarotariaPanel />
-      </main>
-    );
-  }
 
   return (
     <main className="portal">

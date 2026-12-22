@@ -13,6 +13,7 @@ import {
   recordLoginFailure,
   recordLoginSuccess,
 } from "@/lib/login-throttle";
+import { isPortalSchemaId } from "@/lib/portal-schemas";
 import { tenantFromRequest } from "@/lib/tenant-host";
 
 export const runtime = "nodejs";
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
     const parsed = await readJsonBodyLimited<{
       login?: string;
       password?: string;
+      expectedSchema?: string;
     }>(request, MAX_LOGIN_BODY);
     if (!parsed.ok) return parsed.response;
 
@@ -41,6 +43,8 @@ export async function POST(request: Request) {
       parsed.body && typeof parsed.body === "object" ? parsed.body : {};
     const login = typeof body.login === "string" ? body.login : "";
     const password = typeof body.password === "string" ? body.password : "";
+    const expectedSchema =
+      typeof body.expectedSchema === "string" ? body.expectedSchema : "";
     const ip = clientIpFromRequest(request);
     const tenant = tenantFromRequest(request);
 
@@ -68,6 +72,19 @@ export async function POST(request: Request) {
     // Host tenant (e.g. casarotaria.lusean.com.br): reject cross-schema login.
     // Hosts without a tenant label (localhost, *.apps.grok.bot) keep legacy behavior.
     if (tenant && user.schema !== tenant) {
+      recordLoginFailure(ip, login);
+      return NextResponse.json(
+        { error: "Login ou senha inválidos." },
+        { status: 401 },
+      );
+    }
+
+    // Casarotaria cover: only schema_permitido = casarotaria.
+    if (
+      expectedSchema &&
+      isPortalSchemaId(expectedSchema) &&
+      user.schema !== expectedSchema
+    ) {
       recordLoginFailure(ip, login);
       return NextResponse.json(
         { error: "Login ou senha inválidos." },
