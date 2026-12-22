@@ -8,6 +8,10 @@ import {
 import { isPortalSchemaId } from "@/lib/portal-schemas";
 import { tenantFromRequest } from "@/lib/tenant-host";
 
+function portalLoginPath(tenant: ReturnType<typeof tenantFromRequest>): string {
+  return tenant === "casarotaria" ? "/portal/casarotaria" : "/portal";
+}
+
 function clearSessionRedirect(request: NextRequest, pathname = "/portal") {
   const url = request.nextUrl.clone();
   url.pathname = pathname;
@@ -24,13 +28,21 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const tenant = tenantFromRequest(request);
 
+  // Casarotaria host: login lives on /portal/casarotaria (cover + app).
+  if (pathname === "/portal" && tenant === "casarotaria") {
+    const url = request.nextUrl.clone();
+    url.pathname = "/portal/casarotaria";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
   // Login page + auth endpoints stay public (login still gates schema vs Host).
   if (pathname === "/portal" || pathname.startsWith("/api/auth/")) {
     if (pathname === "/portal" && tenant) {
       const token = readCookie(request.headers.get("cookie"), SESSION_COOKIE);
       const session = await verifySession(token);
       if (session && session.schema !== tenant) {
-        return clearSessionRedirect(request, "/portal");
+        return clearSessionRedirect(request, portalLoginPath(tenant));
       }
     }
     return NextResponse.next();
@@ -52,7 +64,7 @@ export async function middleware(request: NextRequest) {
       });
       return res;
     }
-    return clearSessionRedirect(request, "/portal");
+    return clearSessionRedirect(request, portalLoginPath(tenant));
   }
 
   // /portal/:schema — require session; reject forged schema
@@ -72,6 +84,10 @@ export async function middleware(request: NextRequest) {
     }
 
     if (!session) {
+      // Cover/login for Casa Rotária is the same path as the app.
+      if (schema === "casarotaria") {
+        return NextResponse.next();
+      }
       const url = request.nextUrl.clone();
       url.pathname = "/portal";
       url.searchParams.set("next", pathname);

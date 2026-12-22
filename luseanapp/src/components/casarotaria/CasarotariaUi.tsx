@@ -362,7 +362,7 @@ export function CasarotariaLogoutButton() {
       className="cr-logout"
       onClick={async () => {
         await fetch("/api/auth/logout", { method: "POST" });
-        window.location.href = "/portal";
+        window.location.href = "/portal/casarotaria";
       }}
     >
       <svg

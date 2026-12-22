@@ -1175,6 +1175,147 @@ a {
   max-width: 28rem;
 }
 
+/* —— Casa Rotária cover / login (página de rosto) —— */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.cr-cover {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 2rem 1.25rem 3rem;
+  background: #fff;
+}
+
+.cr-cover-stack {
+  width: min(28rem, 100%);
+  display: grid;
+  justify-items: center;
+  gap: 1.35rem;
+}
+
+.cr-cover-lusean {
+  display: block;
+  width: min(22rem, 100%);
+  height: auto;
+}
+
+.cr-cover-rotary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+}
+
+.cr-cover-wheel {
+  display: block;
+  width: 5.5rem;
+  height: auto;
+  flex-shrink: 0;
+}
+
+.cr-cover-rotary-text {
+  text-align: left;
+}
+
+.cr-cover-title {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #1a1a1a;
+}
+
+.cr-cover-sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: #3d3d3d;
+}
+
+.cr-cover-form {
+  width: 100%;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.cr-cover-field {
+  display: block;
+  width: 100%;
+}
+
+.cr-cover-field input {
+  appearance: none;
+  width: 100%;
+  border: 1px solid #c5c5c5;
+  border-radius: 0.4rem;
+  padding: 0.7rem 0.85rem;
+  font: inherit;
+  color: #1a1a1a;
+  background: #fff;
+}
+
+.cr-cover-field input:focus-visible {
+  outline: 3px solid rgba(13, 92, 61, 0.28);
+  outline-offset: 1px;
+}
+
+.cr-cover-password-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.55rem;
+  align-items: stretch;
+}
+
+.cr-cover-submit {
+  appearance: none;
+  border: 0;
+  border-radius: 0.4rem;
+  padding: 0.7rem 1.05rem;
+  font: inherit;
+  font-weight: 700;
+  color: #fff;
+  background: #0d5c3d;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cr-cover-submit:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.cr-cover-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.92rem;
+  text-align: center;
+}
+
+@media (max-width: 420px) {
+  .cr-cover-rotary {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .cr-cover-rotary-text {
+    text-align: center;
+  }
+
+  .cr-cover-password-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* —— Casa Rotária (Base44 UI) —— */
 .cr-page {
   min-height: 100vh;
