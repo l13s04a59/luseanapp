@@ -79,13 +79,7 @@ export default async function PortalSchemaPage({ params }: PageProps) {
       return (
         <main className="portal">
           <section className="portal-hero portal-hero-wide">
-            <p className="portal-eyebrow">Ambiente liberado</p>
-            <h1 className="portal-brand portal-brand-sm">{schema.label}</h1>
-            <p className="portal-lead">
-              Schema <code className="portal-schema-code">{schema.id}</code>
-              {" · "}
-              usuário <code className="portal-schema-code">{session.login}</code>
-            </p>
+            <h1 className="portal-brand portal-brand-sm">Manutenção de Consorciados</h1>
             <PortalLusefinFlow />
             <div className="portal-actions portal-actions-center">
               <PortalLogoutButton redirectTo="/portal/lusefin" />

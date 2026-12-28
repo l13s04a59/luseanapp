@@ -8,7 +8,7 @@ const COVER_PATH = "/portal/lusefin";
 const COVER_BLOCKS = [
   "PREVIDÊNCIA E SEGURO INTERNACIONAL",
   "CONSÓRCIOS",
-  "ASSESSORIA E ESTRATÉGIA FINANCEIRA",
+  "CONSULTORIA E ESTRATÉGIA FINANCEIRA",
 ] as const;
 
 function stayOnCover(e: MouseEvent<HTMLAnchorElement>) {

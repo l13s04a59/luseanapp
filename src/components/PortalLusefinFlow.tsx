@@ -517,7 +517,6 @@ export function PortalLusefinFlow() {
     return (
       <div className="portal-cadastro portal-lusefin">
         <header className="portal-cadastro-head">
-          <h2 className="portal-data-title">LUSEAN FINANÇAS</h2>
           <p className="portal-data-hint">
             Escolha uma opção (atalhos C, P, R e S).
           </p>
