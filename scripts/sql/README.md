@@ -16,6 +16,7 @@ Manual equivalents of `migrations/*.sql` for operators applying DDL outside the 
 | `017_cdpes_cdemp_unique_per_owner_dbeaver.sql` | `017_cdpes_cdemp_unique_per_owner.sql` |
 | `018_cdpes_shared_select_rls_dbeaver.sql` | `018_cdpes_shared_select_rls.sql` |
 | `019_cdemp_shared_select_rls_dbeaver.sql` | `019_cdemp_shared_select_rls.sql` |
+| `020_lusefin_consorcio_gestor_dbeaver.sql` | `020_lusefin_consorcio_gestor.sql` |
 
 Always `INSERT … ON CONFLICT DO NOTHING` into `sfragaadv.schema_migrations` with the **migration filename** (not the `_dbeaver` name). Repair / one-off scripts (`017_repair_*`) must **not** insert a migrations row.
 

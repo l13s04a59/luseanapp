@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { inativarCota, listCotasByCadastro, saveCota } from "@/lib/cota";
+import { inativarCota, listCotas, saveCota } from "@/lib/cota";
 import { readJsonBodyLimited } from "@/lib/cursor-api-auth";
 import { withPortalSchema } from "@/lib/db";
 import { requireLusefinSession } from "@/lib/lusefin-api";
@@ -13,7 +13,7 @@ const MAX_BODY = 16 * 1024;
 export async function GET(request: Request) {
   const auth = requireLusefinSession(
     await requirePortalApiSession(request),
-    "Cotas",
+    "Cotistas",
   );
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -22,10 +22,10 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   try {
     const cotas = await withPortalSchema("lusefin", () =>
-      listCotasByCadastro(
-        url.searchParams.get("tipocad"),
-        url.searchParams.get("cdcad_id"),
-      ),
+      listCotas({
+        q: url.searchParams.get("q"),
+        includeDeleted: url.searchParams.get("excluidos"),
+      }),
     );
     return NextResponse.json(
       { ok: true, schema: "lusefin", cotas },
@@ -33,7 +33,7 @@ export async function GET(request: Request) {
     );
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Falha ao listar cotas.";
+      error instanceof Error ? error.message : "Falha ao listar cotistas.";
     return NextResponse.json(
       { error: message },
       { status: portalErrorStatus(error, 400) },
@@ -44,7 +44,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = requireLusefinSession(
     await requirePortalApiSession(request),
-    "Cotas",
+    "Cotistas",
   );
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -52,6 +52,7 @@ export async function POST(request: Request) {
 
   const parsed = await readJsonBodyLimited<{
     action?: string;
+    id?: unknown;
     tipocad?: unknown;
     cdcad_id?: unknown;
     grupo?: unknown;
@@ -59,25 +60,18 @@ export async function POST(request: Request) {
     renda?: unknown;
     parcela?: unknown;
     credito?: unknown;
-    pep?: unknown;
   }>(request, MAX_BODY);
   if (!parsed.ok) return parsed.response;
 
   const body = parsed.body;
-  const key = {
-    tipocad: body.tipocad,
-    cdcadId: body.cdcad_id,
-    grupo: body.grupo,
-    cota: body.cota,
-  };
 
   try {
     return await withPortalSchema("lusefin", async () => {
       if (body.action === "inativar") {
-        const done = await inativarCota(key);
+        const done = await inativarCota(body.id);
         if (!done) {
           return NextResponse.json(
-            { error: "Cota ativa não encontrada." },
+            { error: "Cotista ativo não encontrado." },
             { status: 404 },
           );
         }
@@ -85,18 +79,21 @@ export async function POST(request: Request) {
       }
 
       const row = await saveCota({
-        ...key,
+        id: body.id,
+        tipocad: body.tipocad,
+        cdcadId: body.cdcad_id,
+        grupo: body.grupo,
+        cota: body.cota,
         renda: body.renda,
         parcela: body.parcela,
         credito: body.credito,
-        pep: body.pep,
         createdBy: auth.session.login,
       });
-      return NextResponse.json({ ok: true, cota: row, modo: "alteracao" });
+      return NextResponse.json({ ok: true, cota: row });
     });
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Falha ao gravar cota.";
+      error instanceof Error ? error.message : "Falha ao gravar cotista.";
     return NextResponse.json(
       { error: message },
       { status: portalErrorStatus(error, 400) },
