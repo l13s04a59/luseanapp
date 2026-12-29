@@ -10,8 +10,8 @@ export const runtime = "nodejs";
 const MAX_BODY = 16 * 1024;
 
 /**
- * POST { data: YYYY-MM-DD, concurso: number }
- * Lista resultado do sorteio de cotas (prêmios do concurso + distâncias por cota ativa).
+ * POST { concurso }
+ * Distance uses the stored numero_sorteado of that concurso.
  */
 export async function POST(request: Request) {
   const auth = requireLusefinSession(
@@ -23,17 +23,13 @@ export async function POST(request: Request) {
   }
 
   const parsed = await readJsonBodyLimited<{
-    data?: unknown;
     concurso?: unknown;
   }>(request, MAX_BODY);
   if (!parsed.ok) return parsed.response;
 
   try {
     const resultado = await withPortalSchema("lusefin", () =>
-      listResultadoSorteio({
-        data: parsed.body.data,
-        concurso: parsed.body.concurso,
-      }),
+      listResultadoSorteio({ concurso: parsed.body.concurso }),
     );
     return NextResponse.json(
       { ok: true, schema: "lusefin", ...resultado },
@@ -42,7 +38,7 @@ export async function POST(request: Request) {
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Falha ao consultar resultado.";
-    const status = /não encontrado|incompleto/i.test(message) ? 404 : 400;
+    const status = /não encontrado/i.test(message) ? 404 : 400;
     return NextResponse.json({ error: message }, { status });
   }
 }

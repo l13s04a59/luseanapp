@@ -3,8 +3,8 @@ import { CasarotariaCover } from "@/components/casarotaria/CasarotariaCover";
 import { LusefinCover } from "@/components/lusefin/LusefinCover";
 import { PortalCadastroPanel } from "@/components/PortalCadastroPanel";
 import { PortalCasarotariaPanel } from "@/components/PortalCasarotariaPanel";
+import { ConsorcioGestor } from "@/components/lusefin/ConsorcioGestor";
 import { PortalLogoutButton } from "@/components/PortalLogoutButton";
-import { PortalLusefinFlow } from "@/components/PortalLusefinFlow";
 import { SfragaOverviewPanel } from "@/components/SfragaOverviewPanel";
 import { getPortalSchema } from "@/lib/portal-schemas";
 import {
@@ -76,17 +76,7 @@ export default async function PortalSchemaPage({ params }: PageProps) {
       session.schema === "lusefin" &&
       (!tenant || session.schema === tenant)
     ) {
-      return (
-        <main className="portal">
-          <section className="portal-hero portal-hero-wide">
-            <h1 className="portal-brand portal-brand-sm">Manutenção de Consorciados</h1>
-            <PortalLusefinFlow />
-            <div className="portal-actions portal-actions-center">
-              <PortalLogoutButton redirectTo="/portal/lusefin" />
-            </div>
-          </section>
-        </main>
-      );
+      return <ConsorcioGestor login={session.login} />;
     }
     if (session && session.schema !== "lusefin") {
       redirect(`/portal/${session.schema}`);
